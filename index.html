@@ -47,6 +47,7 @@
     <button class="tab-btn" data-tab="irregulares">Irregulares &amp; Inativos</button>
     <button class="tab-btn" data-tab="assistencia">Assistência</button>
     <button class="tab-btn" data-tab="fichas">Fichas Anuais</button>
+    <button class="tab-btn" data-tab="dadospessoais">Dados Pessoais</button>
     <button class="tab-btn" data-tab="resumo">Resumo</button>
   </div>
 
@@ -123,19 +124,61 @@
       <div class="group-head"><span>Gerar fichas S-21-T por publicador</span></div>
       <div style="padding:16px; display:flex; flex-direction:column; gap:12px;">
         <div class="empty-hint" style="padding:0;">
-          Gera uma ficha (S-21-T) para cada pessoa do Cadastro, com os dados de Setembro a Agosto
-          do ano de serviço escolhido. Campos que o sistema não coleta (data de nascimento, data de
-          batismo, sexo, Ancião/Servo/Ungido/etc.) ficam em branco para preenchimento manual.
-          Baixa um arquivo .zip com um PDF por publicador.
+          Gera uma ficha (S-21-T) para cada pessoa do Cadastro. A ficha tem posições fixas para os
+          12 meses (Setembro a Agosto), então dá pra preencher o ano completo ou só um período —
+          os meses fora do período escolhido ficam em branco. Data de nascimento, data de batismo,
+          sexo, Ovelhas/Ungido e Designação (Ancião, Servo ministerial, etc.) vêm automaticamente
+          da aba <strong>"Dados Pessoais"</strong> — preencha lá uma vez e toda ficha gerada depois
+          já vem pronta. Baixa um arquivo .zip com um PDF por publicador.
         </div>
         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
           <label style="font-size:13px; font-weight:600;">Ano de serviço:
             <select id="anoServicoSelect" style="margin-left:6px;"></select>
           </label>
-          <button class="btn btn-primary" id="btnGerarFichas">Gerar fichas (.zip)</button>
+          <label style="font-size:13px; font-weight:600;">Período:
+            <select id="periodoSelect" style="margin-left:6px;">
+              <option value="completo">Ano completo (Set a Ago)</option>
+              <option value="semestre1">1º Semestre (Set a Fev)</option>
+              <option value="semestre2">2º Semestre (Mar a Ago)</option>
+              <option value="personalizado">Personalizado…</option>
+            </select>
+          </label>
         </div>
+        <div id="periodoPersonalizado" style="display:none; gap:10px; align-items:center; flex-wrap:wrap;" class="add-row">
+          <label style="font-size:13px; font-weight:600;">De:
+            <input type="month" id="mesInicioCustom" style="margin-left:6px;" />
+          </label>
+          <label style="font-size:13px; font-weight:600;">Até:
+            <input type="month" id="mesFimCustom" style="margin-left:6px;" />
+          </label>
+          <span class="empty-hint" style="padding:0;">O período precisa caber dentro de um único ano de serviço (Set a Ago).</span>
+        </div>
+        <div class="add-row" style="padding:0;"><button class="btn btn-primary" id="btnGerarFichas">Gerar fichas (.zip)</button></div>
         <div id="fichasStatus" class="empty-hint" style="padding:0;"></div>
       </div>
+    </div>
+  </div>
+
+  <!-- DADOS PESSOAIS (preenchidos uma vez, usados nas Fichas Anuais) -->
+  <div class="panel" id="panel-dadospessoais">
+    <div class="empty-hint" style="padding:0 0 12px;">
+      Preencha esses dados uma única vez por pessoa. Eles ficam guardados no Cadastro e são usados
+      automaticamente sempre que você gerar as Fichas Anuais (S-21-T) — não é preciso preencher de novo.
+    </div>
+    <div class="group-card">
+      <table>
+        <thead>
+          <tr>
+            <th>Nome</th>
+            <th class="col-narrow">Nascimento</th>
+            <th class="col-narrow">Batismo</th>
+            <th class="col-status">Sexo</th>
+            <th class="col-status">Ovelhas/Ungido</th>
+            <th class="col-status">Designação</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-dadosPessoais"></tbody>
+      </table>
     </div>
   </div>
 

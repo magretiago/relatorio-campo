@@ -213,6 +213,11 @@ function normalizeCadastro(r) {
     IrregularStreak: Number(r.IrregularStreak) || 0,
     MotivoInativo: r.MotivoInativo || "",
     InativoDesde: r.InativoDesde || "",
+    DataNascimento: r.DataNascimento || "",
+    DataBatismo: r.DataBatismo || "",
+    Sexo: r.Sexo || "",
+    Ovelhas: r.Ovelhas || "",
+    Cargo: r.Cargo || "",
   };
 }
 
@@ -504,6 +509,40 @@ function applyLockToDom() {
   document.querySelectorAll(seletor).forEach((el) => { el.disabled = state.fechado; });
 }
 
+function renderDadosPessoais() {
+  const tbody = document.getElementById("tbody-dadosPessoais");
+  if (!tbody) return;
+  const pessoas = state.cadastro.filter((c) => c.Nome && c.Nome.trim() !== "");
+  if (pessoas.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-hint">Nenhum publicador cadastrado ainda.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = pessoas.map((c) => `
+    <tr data-cadastro-id="${c.Id}">
+      <td>${escapeHtml(c.Nome)}${c.Ativo ? "" : ' <span class="badge-auto">inativo</span>'}</td>
+      <td><input type="date" value="${c.DataNascimento || ""}" data-field="DataNascimento" /></td>
+      <td><input type="date" value="${c.DataBatismo || ""}" data-field="DataBatismo" /></td>
+      <td><select data-field="Sexo">
+        <option value="" ${!c.Sexo ? "selected" : ""}>—</option>
+        <option value="Masculino" ${c.Sexo === "Masculino" ? "selected" : ""}>Masculino</option>
+        <option value="Feminino" ${c.Sexo === "Feminino" ? "selected" : ""}>Feminino</option>
+      </select></td>
+      <td><select data-field="Ovelhas">
+        <option value="" ${!c.Ovelhas ? "selected" : ""}>—</option>
+        <option value="Outras ovelhas" ${c.Ovelhas === "Outras ovelhas" ? "selected" : ""}>Outras ovelhas</option>
+        <option value="Ungido" ${c.Ovelhas === "Ungido" ? "selected" : ""}>Ungido</option>
+      </select></td>
+      <td><select data-field="Cargo">
+        <option value="" ${!c.Cargo ? "selected" : ""}>—</option>
+        <option value="Ancião" ${c.Cargo === "Ancião" ? "selected" : ""}>Ancião</option>
+        <option value="Servo ministerial" ${c.Cargo === "Servo ministerial" ? "selected" : ""}>Servo ministerial</option>
+        <option value="Pioneiro especial" ${c.Cargo === "Pioneiro especial" ? "selected" : ""}>Pioneiro especial</option>
+        <option value="Missionário em campo" ${c.Cargo === "Missionário em campo" ? "selected" : ""}>Missionário em campo</option>
+      </select></td>
+    </tr>
+  `).join("");
+}
+
 function renderAll() {
   document.getElementById("monthPicker").value = currentMonth;
   renderBanners();
@@ -514,6 +553,7 @@ function renderAll() {
   renderIrregularesAuto();
   renderAssistencia();
   renderResumo();
+  renderDadosPessoais();
   applyLockToDom();
 }
 
@@ -521,16 +561,25 @@ function renderAll() {
 // Eventos
 // ---------------------------------------------------------------
 document.addEventListener("input", (e) => {
-  if (state.fechado) return;
   const tr = e.target.closest("tr");
   if (!tr) return;
   const field = e.target.dataset.field;
   if (!field) return;
 
+  // Dados Pessoais não é informação mensal — continua editável mesmo com o
+  // mês atual fechado, e não interfere na trava dos dados do mês.
+  if (tr.closest("#tbody-dadosPessoais") && tr.dataset.cadastroId) {
+    const c = cadastroById(tr.dataset.cadastroId);
+    if (c) { c[field] = e.target.value; markDirty(); }
+    return;
+  }
+
+  if (state.fechado) return;
+
   // Nome de alguém do cadastro (Publicadores ou Pioneiros Regulares)
   if (field === "nome-cadastro" && tr.dataset.cadastroId) {
     const c = cadastroById(tr.dataset.cadastroId);
-    if (c) { c.Nome = e.target.value; markDirty(); }
+    if (c) { c.Nome = e.target.value; renderDadosPessoais(); markDirty(); }
     return;
   }
 
@@ -598,20 +647,22 @@ document.addEventListener("input", (e) => {
 document.addEventListener("click", async (e) => {
   const addGrupo = e.target.dataset && e.target.dataset.addGrupo;
   if (addGrupo && !state.fechado) {
-    const novo = { Id: uid(), Nome: "", Tipo: "Publicador", Grupo: addGrupo, Ativo: true, IrregularStreak: 0, MotivoInativo: "", InativoDesde: "" };
+    const novo = { Id: uid(), Nome: "", Tipo: "Publicador", Grupo: addGrupo, Ativo: true, IrregularStreak: 0, MotivoInativo: "", InativoDesde: "", DataNascimento: "", DataBatismo: "", Sexo: "", Ovelhas: "", Cargo: "" };
     state.cadastro.push(novo);
     state.publicadores.push({ Id: uid(), CadastroId: novo.Id, Status: "", EB: "" });
     renderGrupos();
+    renderDadosPessoais();
     markDirty();
     return;
   }
 
   const addCadastroTipo = e.target.dataset && e.target.dataset.addCadastro;
   if (addCadastroTipo && !state.fechado) {
-    const novo = { Id: uid(), Nome: "", Tipo: addCadastroTipo, Grupo: "", Ativo: true, IrregularStreak: 0, MotivoInativo: "", InativoDesde: "" };
+    const novo = { Id: uid(), Nome: "", Tipo: addCadastroTipo, Grupo: "", Ativo: true, IrregularStreak: 0, MotivoInativo: "", InativoDesde: "", DataNascimento: "", DataBatismo: "", Sexo: "", Ovelhas: "", Cargo: "" };
     state.cadastro.push(novo);
     state.pioneirosRegulares.push({ Id: uid(), CadastroId: novo.Id, Horas: "", EB: "" });
     renderPioneirosRegulares();
+    renderDadosPessoais();
     markDirty();
     return;
   }
@@ -833,6 +884,44 @@ function mesesDoAnoServico(anoInicio) {
   });
 }
 
+function anoServicoDoMes(mesStr) {
+  const [ano, mm] = mesStr.split("-").map(Number);
+  return mm >= 9 ? ano : ano - 1;
+}
+
+// Só busca/preenche os meses realmente dentro do intervalo escolhido; os
+// demais meses do ano de serviço ficam com a linha em branco na ficha.
+function calcularIntervaloFicha() {
+  const anoInicio = Number(document.getElementById("anoServicoSelect").value);
+  const periodo = document.getElementById("periodoSelect").value;
+  const todosMeses = mesesDoAnoServico(anoInicio);
+
+  if (periodo === "completo") return { anoInicio, todosMeses, mesInicio: todosMeses[0], mesFim: todosMeses[11] };
+  if (periodo === "semestre1") return { anoInicio, todosMeses, mesInicio: todosMeses[0], mesFim: todosMeses[5] };
+  if (periodo === "semestre2") return { anoInicio, todosMeses, mesInicio: todosMeses[6], mesFim: todosMeses[11] };
+
+  // personalizado
+  const mesInicio = document.getElementById("mesInicioCustom").value;
+  const mesFim = document.getElementById("mesFimCustom").value;
+  if (!mesInicio || !mesFim) return { erro: "Informe os dois meses do período personalizado." };
+  const anoServicoIni = anoServicoDoMes(mesInicio);
+  const anoServicoFim = anoServicoDoMes(mesFim);
+  if (anoServicoIni !== anoServicoFim) {
+    return { erro: `O período precisa caber num único ano de serviço. "${mesInicio}" e "${mesFim}" pertencem a anos de serviço diferentes.` };
+  }
+  const todosMesesCustom = mesesDoAnoServico(anoServicoIni);
+  const idxIni = todosMesesCustom.indexOf(mesInicio);
+  const idxFim = todosMesesCustom.indexOf(mesFim);
+  if (idxIni === -1 || idxFim === -1 || idxIni > idxFim) {
+    return { erro: "O mês final precisa ser igual ou posterior ao mês inicial, dentro do mesmo ano de serviço." };
+  }
+  return { anoInicio: anoServicoIni, todosMeses: todosMesesCustom, mesInicio, mesFim };
+}
+
+document.getElementById("periodoSelect")?.addEventListener("change", (e) => {
+  document.getElementById("periodoPersonalizado").style.display = e.target.value === "personalizado" ? "flex" : "none";
+});
+
 function preencherOpcoesAnoServico() {
   const select = document.getElementById("anoServicoSelect");
   if (!select) return;
@@ -855,6 +944,16 @@ function preencherOpcoesAnoServico() {
 // para o sistema do pdf-lib (origem no canto inferior esquerdo) no momento do desenho.
 const FICHA = {
   nome: { x: 55, topY: 51.5, size: 10 },
+  nascimento: { x: 130, topY: 65.9, size: 9 },
+  batismo: { x: 112, topY: 80.5, size: 9 },
+  sexo: { Masculino: { x: 385.5, topY: 63.4 }, Feminino: { x: 486.9, topY: 63.4 } },
+  ovelhas: { "Outras ovelhas": { x: 385.5, topY: 77.9 }, "Ungido": { x: 486.9, topY: 77.9 } },
+  cargo: {
+    "Ancião": { x: 18.3, topY: 92.3 },
+    "Servo ministerial": { x: 84.7, topY: 92.3 },
+    "Pioneiro especial": { x: 331.9, topY: 92.3 },
+    "Missionário em campo": { x: 456.1, topY: 92.3 },
+  },
   pioneiroRegular: { x: 211.7, topY: 92.4, size: 10 },
   colunas: { participouX: 131.6, ebX: 190, pioneiroAuxX: 272.8, horasX: 330, obsX: 390 },
   linhasMes: [161.0, 178.7, 196.4, 214.2, 231.9, 249.6, 267.4, 285.1, 302.8, 320.6, 338.3, 356.0],
@@ -862,6 +961,12 @@ const FICHA = {
   offsetTexto: 10.2,
   totalHoras: { x: 330, topY: 384 },
 };
+
+function formatarDataBR(iso) {
+  if (!iso) return "";
+  const [ano, mes, dia] = iso.split("-");
+  return `${dia}/${mes}/${ano}`;
+}
 
 async function carregarTemplateFicha() {
   const bytes = await fetch("assets/S-21-T-modelo.pdf").then((r) => r.arrayBuffer());
@@ -879,6 +984,11 @@ async function gerarFichaPdf(templateBytes, pessoa, dadosMeses) {
   };
 
   draw(FICHA.nome.x, FICHA.nome.topY, pessoa.Nome, FICHA.nome.size);
+  if (pessoa.DataNascimento) draw(FICHA.nascimento.x, FICHA.nascimento.topY, formatarDataBR(pessoa.DataNascimento), FICHA.nascimento.size);
+  if (pessoa.DataBatismo) draw(FICHA.batismo.x, FICHA.batismo.topY, formatarDataBR(pessoa.DataBatismo), FICHA.batismo.size);
+  if (pessoa.Sexo && FICHA.sexo[pessoa.Sexo]) draw(FICHA.sexo[pessoa.Sexo].x, FICHA.sexo[pessoa.Sexo].topY, "X", 10);
+  if (pessoa.Ovelhas && FICHA.ovelhas[pessoa.Ovelhas]) draw(FICHA.ovelhas[pessoa.Ovelhas].x, FICHA.ovelhas[pessoa.Ovelhas].topY, "X", 10);
+  if (pessoa.Cargo && FICHA.cargo[pessoa.Cargo]) draw(FICHA.cargo[pessoa.Cargo].x, FICHA.cargo[pessoa.Cargo].topY, "X", 10);
   if (pessoa.Tipo === "PioneiroRegular") {
     draw(FICHA.pioneiroRegular.x, FICHA.pioneiroRegular.topY, "X", FICHA.pioneiroRegular.size);
   }
@@ -907,15 +1017,24 @@ function slugifyNome(nome) {
 
 async function gerarFichasAnuais() {
   const status = document.getElementById("fichasStatus");
-  const anoInicio = Number(document.getElementById("anoServicoSelect").value);
-  const meses = mesesDoAnoServico(anoInicio);
 
-  status.textContent = "Carregando dados dos 12 meses…";
+  const intervalo = calcularIntervaloFicha();
+  if (intervalo.erro) { status.textContent = intervalo.erro; return; }
+  const { anoInicio, todosMeses, mesInicio, mesFim } = intervalo;
+  const idxIni = todosMeses.indexOf(mesInicio);
+  const idxFim = todosMeses.indexOf(mesFim);
+  const mesesIncluidos = new Set(todosMeses.slice(idxIni, idxFim + 1));
+
+  status.textContent = `Carregando dados de ${mesesIncluidos.size} mês(es)…`;
   const dadosPorMes = {};
   let cadastroFinal = state.cadastro;
-  for (const mes of meses) {
+  for (const mes of todosMeses) {
+    if (!mesesIncluidos.has(mes)) {
+      dadosPorMes[mes] = { publicadores: [], pioneirosRegulares: [], pioneirosAuxiliares: [] };
+      continue;
+    }
     const d = await fetchMonth(mes);
-    dadosPorMes[mes] = d || { publicadores: [], pioneirosRegulares: [], pioneirosAuxiliares: [], cadastro: cadastroFinal };
+    dadosPorMes[mes] = d || { publicadores: [], pioneirosRegulares: [], pioneirosAuxiliares: [] };
     if (d && d.cadastro) cadastroFinal = d.cadastro.map(normalizeCadastro);
   }
 
@@ -930,7 +1049,7 @@ async function gerarFichasAnuais() {
   const zip = new JSZip();
 
   for (const pessoa of pessoas) {
-    const dadosMeses = meses.map((mes) => {
+    const dadosMeses = todosMeses.map((mes) => {
       const d = dadosPorMes[mes];
       if (pessoa.Tipo === "PioneiroRegular") {
         const row = (d.pioneirosRegulares || []).find((p) => p.CadastroId === pessoa.Id);
@@ -956,10 +1075,11 @@ async function gerarFichasAnuais() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `fichas-${anoInicio}-${anoInicio + 1}.zip`;
+  const sufixo = mesInicio === todosMeses[0] && mesFim === todosMeses[11] ? "completo" : `${mesInicio}_a_${mesFim}`;
+  a.download = `fichas-${anoInicio}-${anoInicio + 1}-${sufixo}.zip`;
   a.click();
   URL.revokeObjectURL(url);
-  status.textContent = `Pronto! ${pessoas.length} ficha(s) geradas.`;
+  status.textContent = `Pronto! ${pessoas.length} ficha(s) geradas (período: ${mesInicio} a ${mesFim}).`;
 }
 
 document.getElementById("btnGerarFichas")?.addEventListener("click", () => {
