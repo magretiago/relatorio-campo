@@ -1306,6 +1306,9 @@ async function calcularAnalisePioneiros(anoInicio, statusEl) {
   return { anoInicio, todosMeses, mesesTranscorridos, metaAcumulada, pioneiros };
 }
 
+const NOMES_ABREV_MES = { "09": "Set", "10": "Out", "11": "Nov", "12": "Dez", "01": "Jan", "02": "Fev", "03": "Mar", "04": "Abr", "05": "Mai", "06": "Jun", "07": "Jul", "08": "Ago" };
+function abrevMes(mesStr) { return NOMES_ABREV_MES[mesStr.split("-")[1]]; }
+
 function renderizarCardsAnalise(analise) {
   const cardsEl = document.getElementById("analiseCards");
   if (analise.pioneiros.length === 0) {
@@ -1313,25 +1316,18 @@ function renderizarCardsAnalise(analise) {
     return;
   }
   cardsEl.innerHTML = analise.pioneiros.map((p) => {
-    const linhas = p.meses.map((m) => `
-      <tr>
-        <td>${m.nomeCompleto}</td>
-        <td>${m.horas === null ? "" : m.horas}</td>
-        <td>${m.eb === null ? "" : m.eb}</td>
-      </tr>`).join("");
+    const mesesHtml = p.meses.map((m) => `
+      <div class="mes-item ${m.horas === null ? "sem-dado" : ""}">
+        <div class="abrev">${abrevMes(m.mes)}</div>
+        <div class="valor">${m.horas === null ? "—" : m.horas}</div>
+      </div>`).join("");
     const sinal = p.diferenca > 0 ? "+" : "";
     return `
-      <div class="group-card g4">
-        <div class="group-head"><span>${escapeHtml(p.Nome)}</span></div>
-        <table>
-          <thead><tr><th>Mês</th><th class="col-narrow">Horas</th><th class="col-narrow">Estudos</th></tr></thead>
-          <tbody>
-            ${linhas}
-            <tr style="font-weight:700;"><td>Total</td><td>${p.totalHoras}</td><td>${p.totalEB}</td></tr>
-          </tbody>
-        </table>
-        <div style="padding:12px 16px; display:flex; align-items:center; gap:8px;">
-          <span style="font-size:13px; font-weight:600; color:var(--ink-soft);">Status:</span>
+      <div class="pioneiro-card">
+        <div class="nome">${escapeHtml(p.Nome)}</div>
+        <div class="meses-grid">${mesesHtml}</div>
+        <div class="rodape">
+          <div class="totais">Total: <strong>${p.totalHoras}h</strong> · Estudos: <strong>${p.totalEB}</strong></div>
           <span class="status-badge ${p.statusClasse}">${p.statusLabel} (${sinal}${p.diferenca}h)</span>
         </div>
       </div>

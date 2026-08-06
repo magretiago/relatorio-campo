@@ -114,6 +114,70 @@ html, body {
 
 /* ---------- Análise de Atividades ---------- */
 
+.pioneiro-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pioneiro-card .nome {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.meses-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  font-size: 11px;
+}
+
+.meses-grid .mes-item {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 4px;
+  text-align: center;
+}
+
+.meses-grid .mes-item .abrev {
+  color: var(--ink-soft);
+  font-size: 9px;
+  text-transform: uppercase;
+}
+
+.meses-grid .mes-item .valor {
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.meses-grid .mes-item.sem-dado .valor {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.pioneiro-card .rodape {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.pioneiro-card .totais {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.pioneiro-card .totais strong {
+  color: var(--ink);
+}
+
 .status-badge {
   font-size: 12px;
   font-weight: 700;
