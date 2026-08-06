@@ -772,6 +772,12 @@ document.addEventListener("click", async (e) => {
     document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
     tabBtn.classList.add("active");
     document.getElementById("panel-" + tabBtn.dataset.tab).classList.add("active");
+    if (tabBtn.dataset.tab === "analise" && !ultimaAnalise) {
+      carregarAnalise().catch((err) => {
+        console.error(err);
+        document.getElementById("analiseStatus").textContent = "Erro ao carregar análise: " + err.message;
+      });
+    }
     return;
   }
 
@@ -1238,8 +1244,8 @@ preencherOpcoesAnoServico();
 // relação à meta de 600h/ano (média de 50h/mês), Set a Ago.
 // ---------------------------------------------------------------
 const META_HORAS_MES_PIONEIRO = 50;
-const NOMES_ABREV_MES = { "09": "Set", "10": "Out", "11": "Nov", "12": "Dez", "01": "Jan", "02": "Fev", "03": "Mar", "04": "Abr", "05": "Mai", "06": "Jun", "07": "Jul", "08": "Ago" };
-function abrevMes(mesStr) { return NOMES_ABREV_MES[mesStr.split("-")[1]]; }
+const NOMES_MES_COMPLETO = { "09": "Setembro", "10": "Outubro", "11": "Novembro", "12": "Dezembro", "01": "Janeiro", "02": "Fevereiro", "03": "Março", "04": "Abril", "05": "Maio", "06": "Junho", "07": "Julho", "08": "Agosto" };
+function nomeMesCompleto(mesStr) { return NOMES_MES_COMPLETO[mesStr.split("-")[1]]; }
 
 // Quantos meses do ano de serviço já "passaram" (têm expectativa de
 // relatório), usando o mês anterior como referência — o mesmo mês que o
@@ -1280,11 +1286,12 @@ async function calcularAnalisePioneiros(anoInicio, statusEl) {
       const row = (dadosPorMes[mes].pioneirosRegulares || []).find((r) => r.CadastroId === p.Id);
       const temDado = row && (row.Horas !== "" || row.CreditoHoras !== "");
       const horas = temDado ? (Number(row.Horas) || 0) + (Number(row.CreditoHoras) || 0) : null;
+      const eb = temDado ? (Number(row.EB) || 0) : null;
       if (horas !== null) {
         totalHoras += horas;
-        totalEB += Number(row.EB) || 0;
+        totalEB += eb || 0;
       }
-      return { mes, abrev: abrevMes(mes), horas };
+      return { mes, nomeCompleto: nomeMesCompleto(mes), horas, eb };
     });
 
     const diferenca = totalHoras - metaAcumulada;
@@ -1301,19 +1308,30 @@ async function calcularAnalisePioneiros(anoInicio, statusEl) {
 
 function renderizarCardsAnalise(analise) {
   const cardsEl = document.getElementById("analiseCards");
+  if (analise.pioneiros.length === 0) {
+    cardsEl.innerHTML = `<div class="empty-hint">Nenhum pioneiro regular cadastrado ainda.</div>`;
+    return;
+  }
   cardsEl.innerHTML = analise.pioneiros.map((p) => {
-    const mesesHtml = p.meses.map((m) => `
-      <div class="mes-item ${m.horas === null ? "sem-dado" : ""}">
-        <div class="abrev">${m.abrev}</div>
-        <div class="valor">${m.horas === null ? "—" : m.horas}</div>
-      </div>`).join("");
+    const linhas = p.meses.map((m) => `
+      <tr>
+        <td>${m.nomeCompleto}</td>
+        <td>${m.horas === null ? "" : m.horas}</td>
+        <td>${m.eb === null ? "" : m.eb}</td>
+      </tr>`).join("");
     const sinal = p.diferenca > 0 ? "+" : "";
     return `
-      <div class="pioneiro-card">
-        <div class="nome">${escapeHtml(p.Nome)}</div>
-        <div class="meses-grid">${mesesHtml}</div>
-        <div class="rodape">
-          <div class="totais">Total: <strong>${p.totalHoras}h</strong> · Estudos: <strong>${p.totalEB}</strong></div>
+      <div class="group-card g4">
+        <div class="group-head"><span>${escapeHtml(p.Nome)}</span></div>
+        <table>
+          <thead><tr><th>Mês</th><th class="col-narrow">Horas</th><th class="col-narrow">Estudos</th></tr></thead>
+          <tbody>
+            ${linhas}
+            <tr style="font-weight:700;"><td>Total</td><td>${p.totalHoras}</td><td>${p.totalEB}</td></tr>
+          </tbody>
+        </table>
+        <div style="padding:12px 16px; display:flex; align-items:center; gap:8px;">
+          <span style="font-size:13px; font-weight:600; color:var(--ink-soft);">Status:</span>
           <span class="status-badge ${p.statusClasse}">${p.statusLabel} (${sinal}${p.diferenca}h)</span>
         </div>
       </div>
@@ -1324,154 +1342,79 @@ function renderizarCardsAnalise(analise) {
 function renderSeletorPessoaAnalise() {
   const select = document.getElementById("pessoaAnaliseSelect");
   if (!select || !ultimaAnalise) return;
-  select.innerHTML = ultimaAnalise.pioneiros.map((p) => `<option value="${p.Id}">${escapeHtml(p.Nome)}</option>`).join("");
+  select.innerHTML = ultimaAnalise.pioneiros.length
+    ? ultimaAnalise.pioneiros.map((p) => `<option value="${p.Id}">${escapeHtml(p.Nome)}</option>`).join("")
+    : `<option value="">—</option>`;
 }
 
 async function carregarAnalise() {
   const status = document.getElementById("analiseStatus");
-  const cardsEl = document.getElementById("analiseCards");
   const anoInicio = Number(document.getElementById("anoAnaliseSelect").value);
 
-  cardsEl.innerHTML = "";
-  document.getElementById("analiseExportar").style.display = "none";
+  document.getElementById("analiseCards").innerHTML = "";
   ultimaAnalise = await calcularAnalisePioneiros(anoInicio, status);
-
-  if (ultimaAnalise.pioneiros.length === 0) {
-    status.textContent = "Nenhum pioneiro regular cadastrado ainda.";
-    return;
-  }
 
   renderizarCardsAnalise(ultimaAnalise);
   renderSeletorPessoaAnalise();
-  document.getElementById("analiseExportar").style.display = "flex";
-  status.textContent = `${ultimaAnalise.pioneiros.length} pioneiro(s) · meta acumulada até agora: ${ultimaAnalise.metaAcumulada}h (${ultimaAnalise.mesesTranscorridos} mês(es) considerados)`;
+
+  status.textContent = ultimaAnalise.pioneiros.length === 0
+    ? "Nenhum pioneiro regular cadastrado ainda."
+    : `${ultimaAnalise.pioneiros.length} pioneiro(s) · meta acumulada até agora: ${ultimaAnalise.metaAcumulada}h (${ultimaAnalise.mesesTranscorridos} mês(es) considerados)`;
 }
 
 // ---------------------------------------------------------------
-// PDF da Análise de Atividades — desenha os cards direto no PDF,
-// vários por página (2 colunas), tanto em lote quanto individual.
+// PDF da Análise de Atividades — mesmo estilo de tabela do "Gerar PDF
+// do mês" (Resumo), um bloco por pioneiro, em lote ou individual.
 // ---------------------------------------------------------------
-const CORES_STATUS_PDF = {
-  regular: { fundo: [221, 240, 250], texto: [27, 111, 150] },
-  adiantado: { fundo: [229, 242, 222], texto: [60, 122, 42] },
-  atrasado: { fundo: [251, 225, 225], texto: [156, 32, 32] },
-};
-
-function desenharUmCardPdf(doc, x, y, largura, altura, p) {
-  const padding = 10;
-  doc.setDrawColor(228, 225, 216);
-  doc.setLineWidth(0.75);
-  doc.rect(x, y, largura, altura);
-
-  doc.setFontSize(11);
-  doc.setFont(undefined, "bold");
-  doc.setTextColor(30, 30, 30);
-  doc.text(p.Nome, x + padding, y + padding + 8);
-  doc.setFont(undefined, "normal");
-
-  const gridTop = y + padding + 18;
-  const gridCols = 4;
-  const cellW = (largura - padding * 2) / gridCols;
-  const cellH = 24;
-  doc.setFontSize(7.5);
-  p.meses.forEach((m, i) => {
-    const row = Math.floor(i / gridCols);
-    const col = i % gridCols;
-    const cellX = x + padding + col * cellW;
-    const cellY = gridTop + row * cellH;
-    doc.setDrawColor(236, 234, 228);
-    doc.rect(cellX, cellY, cellW - 3, cellH - 4);
-    doc.setTextColor(120, 120, 120);
-    doc.text(m.abrev, cellX + cellW / 2 - 1.5, cellY + 9, { align: "center" });
-    doc.setTextColor(30, 30, 30);
-    doc.setFontSize(9);
-    doc.text(m.horas === null ? "—" : String(m.horas), cellX + cellW / 2 - 1.5, cellY + 18, { align: "center" });
-    doc.setFontSize(7.5);
-  });
-
-  const footerY = gridTop + 3 * cellH + 10;
-  doc.setDrawColor(228, 225, 216);
-  doc.line(x + padding, footerY - 8, x + largura - padding, footerY - 8);
-  doc.setFontSize(9);
-  doc.setTextColor(90, 90, 90);
-  doc.text(`Total: ${p.totalHoras}h  ·  Estudos: ${p.totalEB}`, x + padding, footerY);
-
-  const cor = CORES_STATUS_PDF[p.statusClasse] || CORES_STATUS_PDF.regular;
-  const sinal = p.diferenca > 0 ? "+" : "";
-  const textoPill = `${p.statusLabel} (${sinal}${p.diferenca}h)`;
-  doc.setFontSize(8.5);
-  const larguraTexto = doc.getTextWidth(textoPill);
-  const pillW = larguraTexto + 12;
-  const pillH = 15;
-  const pillX = x + largura - padding - pillW;
-  const pillY = footerY - 11;
-  doc.setFillColor(...cor.fundo);
-  doc.roundedRect(pillX, pillY, pillW, pillH, 7, 7, "F");
-  doc.setTextColor(...cor.texto);
-  doc.text(textoPill, pillX + pillW / 2, pillY + pillH / 2 + 3, { align: "center" });
-  doc.setTextColor(0, 0, 0);
-}
-
 function gerarPdfAnalise(analise, pioneiros, nomeArquivo) {
   if (!window.jspdf) { alert("A biblioteca de geração de PDF ainda não carregou. Verifique sua conexão e tente de novo."); return; }
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: "pt", format: "a4" });
-  const margin = 30;
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const gap = 14;
-  const cols = 2;
-  const cardWidth = (pageWidth - margin * 2 - gap * (cols - 1)) / cols;
-  const cardHeight = 130;
-  const topPrimeiraPagina = 68;
+  let y = 40;
 
-  doc.setFontSize(14);
-  doc.setFont(undefined, "bold");
-  doc.text("Análise de Atividades — Pioneiros Regulares", margin, 38);
-  doc.setFont(undefined, "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(100, 100, 100);
+  doc.setFontSize(16);
+  doc.text("Análise de Atividades — Pioneiros Regulares", 40, y);
+  y += 18;
+  doc.setFontSize(11);
   doc.text(
     `Ano de serviço ${analise.anoInicio}/${analise.anoInicio + 1} · meta acumulada: ${analise.metaAcumulada}h (${analise.mesesTranscorridos} mês(es) considerados)`,
-    margin, 52
+    40, y
   );
-  doc.setTextColor(0, 0, 0);
+  y += 20;
 
-  const linhasPrimeiraPagina = Math.floor((pageHeight - topPrimeiraPagina - margin + gap) / (cardHeight + gap));
-  const linhasDemaisPaginas = Math.floor((pageHeight - margin - margin + gap) / (cardHeight + gap));
-  const cardsPrimeiraPagina = linhasPrimeiraPagina * cols;
-  const cardsPorPaginaSeguinte = linhasDemaisPaginas * cols;
+  pioneiros.forEach((p) => {
+    doc.setFontSize(13);
+    doc.text(p.Nome, 40, y);
+    y += 6;
 
-  pioneiros.forEach((p, i) => {
-    let idxNaPagina, topPagina, paginaNum;
-    if (i < cardsPrimeiraPagina) {
-      idxNaPagina = i;
-      topPagina = topPrimeiraPagina;
-      paginaNum = 0;
-    } else {
-      const iAjustado = i - cardsPrimeiraPagina;
-      paginaNum = 1 + Math.floor(iAjustado / cardsPorPaginaSeguinte);
-      idxNaPagina = iAjustado % cardsPorPaginaSeguinte;
-      topPagina = margin;
-    }
-    if (paginaNum > 0 && idxNaPagina === 0) doc.addPage();
+    const body = p.meses.map((m) => [m.nomeCompleto, m.horas === null ? "" : String(m.horas), m.eb === null ? "" : String(m.eb)]);
+    body.push(["Total", String(p.totalHoras), String(p.totalEB)]);
 
-    const row = Math.floor(idxNaPagina / cols);
-    const col = idxNaPagina % cols;
-    const x = margin + col * (cardWidth + gap);
-    const y = topPagina + row * (cardHeight + gap);
-    desenharUmCardPdf(doc, x, y, cardWidth, cardHeight, p);
+    doc.autoTable({
+      startY: y,
+      head: [["Mês", "Horas", "Estudos"]],
+      body,
+      margin: { left: 40, right: 40 },
+      styles: { fontSize: 9 },
+      didParseCell: (data) => {
+        if (data.section === "body" && data.row.index === body.length - 1) {
+          data.cell.styles.fontStyle = "bold";
+        }
+      },
+    });
+    y = doc.lastAutoTable.finalY + 16;
+
+    const sinal = p.diferenca > 0 ? "+" : "";
+    doc.setFontSize(10);
+    doc.text(`Status: ${p.statusLabel} (${sinal}${p.diferenca}h)`, 40, y);
+    y += 26;
+
+    if (y > 680) { doc.addPage(); y = 40; }
   });
 
   doc.save(nomeArquivo);
 }
 
-document.getElementById("btnCarregarAnalise")?.addEventListener("click", () => {
-  carregarAnalise().catch((err) => {
-    console.error(err);
-    document.getElementById("analiseStatus").textContent = "Erro ao carregar análise: " + err.message;
-  });
-});
 document.getElementById("btnPdfAnaliseTodos")?.addEventListener("click", () => {
   if (!ultimaAnalise || ultimaAnalise.pioneiros.length === 0) return;
   gerarPdfAnalise(ultimaAnalise, ultimaAnalise.pioneiros, `analise-pioneiros-${ultimaAnalise.anoInicio}-${ultimaAnalise.anoInicio + 1}.pdf`);
@@ -1482,6 +1425,12 @@ document.getElementById("btnPdfAnaliseUm")?.addEventListener("click", () => {
   const p = ultimaAnalise.pioneiros.find((x) => x.Id === id);
   if (!p) return;
   gerarPdfAnalise(ultimaAnalise, [p], `analise-${slugifyNome(p.Nome)}-${ultimaAnalise.anoInicio}-${ultimaAnalise.anoInicio + 1}.pdf`);
+});
+document.getElementById("anoAnaliseSelect")?.addEventListener("change", () => {
+  carregarAnalise().catch((err) => {
+    console.error(err);
+    document.getElementById("analiseStatus").textContent = "Erro ao carregar análise: " + err.message;
+  });
 });
 
 preencherOpcoesAnoServico("anoAnaliseSelect");

@@ -207,34 +207,23 @@
 
   <!-- ANÁLISE DE ATIVIDADES (Pioneiros Regulares) -->
   <div class="panel" id="panel-analise">
-    <div class="group-card">
-      <div class="group-head"><span>Progresso dos Pioneiros Regulares</span></div>
-      <div style="padding:16px; display:flex; flex-direction:column; gap:12px;">
-        <div class="empty-hint" style="padding:0;">
-          Meta do ano de serviço: <strong>600 horas</strong> (Setembro a Agosto), média de
-          <strong>50h/mês</strong>. O status compara o total já relatado com o esperado até o
-          mês mais recente já fechado, considerando horas + crédito somados.
-        </div>
-        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-          <label style="font-size:13px; font-weight:600;">Ano de serviço:
-            <select id="anoAnaliseSelect" style="margin-left:6px;"></select>
-          </label>
-          <button class="btn btn-primary" id="btnCarregarAnalise">Carregar análise</button>
-        </div>
-        <div id="analiseStatus" class="empty-hint" style="padding:0;"></div>
-        <div id="analiseExportar" style="display:none; border-top:1px solid var(--line); margin-top:6px; padding-top:14px; display:flex; flex-direction:column; gap:10px;">
-          <div class="empty-hint" style="padding:0;">Exportar em PDF (usa os dados já carregados acima):</div>
-          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-            <button class="btn btn-primary" id="btnPdfAnaliseTodos">⬇ Gerar PDF de todos</button>
-            <label style="font-size:13px; font-weight:600;">ou um só:
-              <select id="pessoaAnaliseSelect" style="margin-left:6px; min-width:200px;"></select>
-            </label>
-            <button class="btn" id="btnPdfAnaliseUm">Gerar PDF deste pioneiro</button>
-          </div>
-        </div>
-      </div>
+    <div class="add-row" style="padding:0 0 14px; gap:12px; align-items:center; flex-wrap:wrap;">
+      <button class="btn btn-primary" id="btnPdfAnaliseTodos">⬇ Gerar PDF de todos</button>
+      <label style="font-size:13px; font-weight:600;">Imprimir individual:
+        <select id="pessoaAnaliseSelect" style="margin-left:6px; min-width:200px;"></select>
+      </label>
+      <button class="btn" id="btnPdfAnaliseUm">⬇ Gerar PDF deste pioneiro</button>
+      <label style="font-size:13px; font-weight:600; margin-left:auto;">Ano de serviço:
+        <select id="anoAnaliseSelect" style="margin-left:6px;"></select>
+      </label>
     </div>
-    <div id="analiseCards" class="summary-grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));"></div>
+    <div class="empty-hint" style="padding:0 0 12px;">
+      Meta do ano de serviço: <strong>600 horas</strong> (Setembro a Agosto), média de
+      <strong>50h/mês</strong>. O status compara o total já relatado com o esperado até o mês
+      mais recente já fechado, considerando horas + crédito somados.
+    </div>
+    <div id="analiseStatus" class="empty-hint" style="padding:0 0 12px;"></div>
+    <div id="analiseCards"></div>
   </div>
 
   <!-- RESUMO -->
