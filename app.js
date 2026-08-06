@@ -6,7 +6,7 @@
    ================================================================= */
 
 // >>> Cole aqui a URL do seu Apps Script (menu Implantar > App da Web) <<<
-const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbweIxceei9h-DQc60kHgpPMR9rajpeu32gQTnMWtEKt1ORmgLD_oAYyBlz5Vmg87qw_/exec";
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyg6-zWuT_y2uwLvO7_myDBAtOtnPJhXN_Q1j2WUvbM_HjdmNKX0LkUKvmXXLI0lwJk/exec";
 
 const GRUPOS = [
   { key: "Grupo 1 - Sup. de Grupo: Claudinei", cls: "g1" },
