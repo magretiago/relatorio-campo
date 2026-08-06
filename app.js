@@ -9,10 +9,23 @@
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbweIxceei9h-DQc60kHgpPMR9rajpeu32gQTnMWtEKt1ORmgLD_oAYyBlz5Vmg87qw_/exec";
 
 const GRUPOS = [
-  { key: "Alto da Colina", cls: "g1" },
-  { key: "Brejinho", cls: "g2" },
-  { key: "Nova Carolina", cls: "g3" },
+  { key: "Grupo 1 - Sup. de Grupo: Claudinei", cls: "g1" },
+  { key: "Grupo 2 - Sup. de Grupo: Leandro", cls: "g2" },
+  { key: "Grupo 3 - Sup. de Grupo: Tiago", cls: "g3" },
 ];
+
+// Migração automática: quem já tinha publicadores cadastrados com os nomes
+// antigos dos grupos continua funcionando normalmente — o app traduz na
+// hora de carregar, e a próxima vez que "Salvar" for clicado, o nome novo
+// já fica gravado na Planilha Google.
+const MIGRACAO_NOMES_GRUPO = {
+  "Alto da Colina": "Grupo 1 - Sup. de Grupo: Claudinei",
+  "Brejinho": "Grupo 2 - Sup. de Grupo: Leandro",
+  "Nova Carolina": "Grupo 3 - Sup. de Grupo: Tiago",
+};
+function migrarNomeGrupo(grupo) {
+  return MIGRACAO_NOMES_GRUPO[grupo] || grupo;
+}
 
 const STATUS_OPTIONS = ["", "Sim", "Não", "Pion. Aux."];
 
@@ -22,6 +35,16 @@ function uid() {
 
 function currentMonthStr() {
   const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+}
+
+// O relatório é sempre preenchido/fechado referente ao mês ANTERIOR
+// (ex.: em agosto, até o dia 10, fecha-se os dados de julho). Por isso
+// o app abre, por padrão, no mês anterior — não no mês atual.
+function mesAnteriorStr() {
+  const d = new Date();
+  d.setDate(1); // evita problemas de "dia 31" ao voltar um mês
+  d.setMonth(d.getMonth() - 1);
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 }
 
@@ -37,7 +60,7 @@ let state = {
   fechado: false,
 };
 
-let currentMonth = currentMonthStr();
+let currentMonth = mesAnteriorStr();
 let dirty = false;
 
 // ---------------------------------------------------------------
@@ -185,7 +208,7 @@ function normalizeCadastro(r) {
     Id: String(r.Id),
     Nome: r.Nome || "",
     Tipo: r.Tipo || "Publicador",
-    Grupo: r.Grupo || "",
+    Grupo: migrarNomeGrupo(r.Grupo || ""),
     Ativo: r.Ativo !== false,
     IrregularStreak: Number(r.IrregularStreak) || 0,
     MotivoInativo: r.MotivoInativo || "",
@@ -813,9 +836,12 @@ function mesesDoAnoServico(anoInicio) {
 function preencherOpcoesAnoServico() {
   const select = document.getElementById("anoServicoSelect");
   if (!select) return;
-  const hoje = new Date();
-  // Ano de serviço corrente: se estamos em jan-ago, o ano de início é o ano anterior
-  const anoServicoAtual = hoje.getMonth() + 1 >= 9 ? hoje.getFullYear() : hoje.getFullYear() - 1;
+  // Usa o mês de referência (mês anterior, que é o que normalmente está sendo
+  // fechado) em vez de "hoje" — evita que o padrão pule pro ano de serviço
+  // errado logo no início de setembro, quando na verdade ainda se está
+  // fechando agosto (que pertence ao ano de serviço anterior).
+  const [anoRef, mesRef] = mesAnteriorStr().split("-").map(Number);
+  const anoServicoAtual = mesRef >= 9 ? anoRef : anoRef - 1;
   const opcoes = [];
   for (let a = anoServicoAtual + 1; a >= anoServicoAtual - 3; a--) {
     opcoes.push(a);
