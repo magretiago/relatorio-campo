@@ -46,8 +46,9 @@
     <button class="tab-btn" data-tab="pioneiros">Pioneiros</button>
     <button class="tab-btn" data-tab="irregulares">Irregulares &amp; Inativos</button>
     <button class="tab-btn" data-tab="assistencia">Assistência</button>
-    <button class="tab-btn" data-tab="fichas">Fichas Anuais</button>
+    <button class="tab-btn" data-tab="fichas">Gerar S-21</button>
     <button class="tab-btn" data-tab="dadospessoais">Dados Pessoais</button>
+    <button class="tab-btn" data-tab="analise">Análise de Atividades</button>
     <button class="tab-btn" data-tab="resumo">Resumo</button>
   </div>
 
@@ -66,19 +67,28 @@
     <div class="group-card g4">
       <div class="group-head"><span>Pioneiros Regulares</span><span class="count" id="count-pr"></span></div>
       <table>
-        <thead><tr><th>Nome</th><th class="col-narrow">Horas</th><th class="col-narrow">EB</th><th class="col-btn"></th></tr></thead>
+        <thead><tr><th>Nome</th><th class="col-narrow">Horas</th><th class="col-narrow">Créd.</th><th class="col-narrow">EB</th><th class="col-btn"></th></tr></thead>
         <tbody id="tbody-pioneirosRegulares"></tbody>
       </table>
       <div class="add-row"><button class="btn" data-add-cadastro="PioneiroRegular">+ Adicionar pioneiro regular</button></div>
+      <div class="empty-hint" style="padding:0 14px 10px;">
+        "Créd." é o crédito de horas (ex.: doença, viagem, idade avançada). Some com as horas
+        trabalhadas para o total do mês — <strong>a soma não pode passar de 55h quando houver
+        crédito</strong>. Sem crédito, não há limite nas horas trabalhadas.
+      </div>
     </div>
 
     <div class="group-card g5">
       <div class="group-head"><span>Pioneiros Auxiliares</span><span class="count" id="count-pa"></span></div>
       <table>
-        <thead><tr><th>Nome</th><th class="col-narrow">Horas</th><th class="col-narrow">EB</th><th class="col-btn"></th></tr></thead>
+        <thead><tr><th>Nome</th><th class="col-narrow">Horas</th><th class="col-narrow">Créd.</th><th class="col-narrow">EB</th><th class="col-btn"></th></tr></thead>
         <tbody id="tbody-pioneirosAuxiliares"></tbody>
       </table>
       <div class="add-row"><button class="btn" data-add="pioneirosAuxiliaresManual">+ Adicionar auxiliar avulso (fora do cadastro)</button></div>
+      <div class="empty-hint" style="padding:0 14px 10px;">
+        "Créd." é o crédito de horas. Aqui não há limite de 55h — essa trava vale só para
+        Pioneiros Regulares.
+      </div>
     </div>
   </div>
 
@@ -153,17 +163,30 @@
           </label>
           <span class="empty-hint" style="padding:0;">O período precisa caber dentro de um único ano de serviço (Set a Ago).</span>
         </div>
-        <div class="add-row" style="padding:0;"><button class="btn btn-primary" id="btnGerarFichas">Gerar fichas (.zip)</button></div>
+        <div class="add-row" style="padding:0; gap:10px;">
+          <button class="btn btn-primary" id="btnGerarFichas">Gerar em lote (.zip)</button>
+          <span class="empty-hint" style="padding:0;">— gera para todo mundo do Cadastro no período acima</span>
+        </div>
         <div id="fichasStatus" class="empty-hint" style="padding:0;"></div>
+
+        <div style="border-top:1px solid var(--line); margin:6px 0 0; padding-top:14px; display:flex; flex-direction:column; gap:10px;">
+          <div class="empty-hint" style="padding:0;">Ou gere a ficha de <strong>uma pessoa específica</strong> (usa o mesmo Ano de serviço e Período escolhidos acima):</div>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <label style="font-size:13px; font-weight:600;">Pessoa:
+              <select id="pessoaFichaSelect" style="margin-left:6px; min-width:220px;"></select>
+            </label>
+            <button class="btn btn-primary" id="btnGerarFichaUnica">Gerar S-21 desta pessoa</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- DADOS PESSOAIS (preenchidos uma vez, usados nas Fichas Anuais) -->
+  <!-- DADOS PESSOAIS (preenchidos uma vez, usados no Gerar S-21) -->
   <div class="panel" id="panel-dadospessoais">
     <div class="empty-hint" style="padding:0 0 12px;">
       Preencha esses dados uma única vez por pessoa. Eles ficam guardados no Cadastro e são usados
-      automaticamente sempre que você gerar as Fichas Anuais (S-21-T) — não é preciso preencher de novo.
+      automaticamente sempre que você gerar o S-21 — não é preciso preencher de novo.
     </div>
     <div class="group-card">
       <table>
@@ -180,6 +203,38 @@
         <tbody id="tbody-dadosPessoais"></tbody>
       </table>
     </div>
+  </div>
+
+  <!-- ANÁLISE DE ATIVIDADES (Pioneiros Regulares) -->
+  <div class="panel" id="panel-analise">
+    <div class="group-card">
+      <div class="group-head"><span>Progresso dos Pioneiros Regulares</span></div>
+      <div style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+        <div class="empty-hint" style="padding:0;">
+          Meta do ano de serviço: <strong>600 horas</strong> (Setembro a Agosto), média de
+          <strong>50h/mês</strong>. O status compara o total já relatado com o esperado até o
+          mês mais recente já fechado, considerando horas + crédito somados.
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <label style="font-size:13px; font-weight:600;">Ano de serviço:
+            <select id="anoAnaliseSelect" style="margin-left:6px;"></select>
+          </label>
+          <button class="btn btn-primary" id="btnCarregarAnalise">Carregar análise</button>
+        </div>
+        <div id="analiseStatus" class="empty-hint" style="padding:0;"></div>
+        <div id="analiseExportar" style="display:none; border-top:1px solid var(--line); margin-top:6px; padding-top:14px; display:flex; flex-direction:column; gap:10px;">
+          <div class="empty-hint" style="padding:0;">Exportar em PDF (usa os dados já carregados acima):</div>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            <button class="btn btn-primary" id="btnPdfAnaliseTodos">⬇ Gerar PDF de todos</button>
+            <label style="font-size:13px; font-weight:600;">ou um só:
+              <select id="pessoaAnaliseSelect" style="margin-left:6px; min-width:200px;"></select>
+            </label>
+            <button class="btn" id="btnPdfAnaliseUm">Gerar PDF deste pioneiro</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="analiseCards" class="summary-grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));"></div>
   </div>
 
   <!-- RESUMO -->

@@ -192,8 +192,8 @@ async function loadMonth(mes) {
     state = {
       cadastro: (remote.cadastro || []).map(normalizeCadastro),
       publicadores: (remote.publicadores || []).map((r) => ({ Id: r.Id, CadastroId: r.CadastroId, Status: r.Status || "", EB: r.EB === undefined ? "" : r.EB })),
-      pioneirosRegulares: (remote.pioneirosRegulares || []).map((r) => ({ Id: r.Id, CadastroId: r.CadastroId, Horas: r.Horas === undefined ? "" : r.Horas, EB: r.EB === undefined ? "" : r.EB })),
-      pioneirosAuxiliares: (remote.pioneirosAuxiliares || []).map((r) => ({ Id: r.Id, CadastroId: r.CadastroId || "", NomeLivre: r.NomeLivre || "", Horas: r.Horas === undefined ? "" : r.Horas, EB: r.EB === undefined ? "" : r.EB })),
+      pioneirosRegulares: (remote.pioneirosRegulares || []).map((r) => ({ Id: r.Id, CadastroId: r.CadastroId, Horas: r.Horas === undefined ? "" : r.Horas, CreditoHoras: r.CreditoHoras === undefined ? "" : r.CreditoHoras, EB: r.EB === undefined ? "" : r.EB })),
+      pioneirosAuxiliares: (remote.pioneirosAuxiliares || []).map((r) => ({ Id: r.Id, CadastroId: r.CadastroId || "", NomeLivre: r.NomeLivre || "", Horas: r.Horas === undefined ? "" : r.Horas, CreditoHoras: r.CreditoHoras === undefined ? "" : r.CreditoHoras, EB: r.EB === undefined ? "" : r.EB })),
       assistencia: (remote.assistencia || []).map((r) => ({ Id: r.Id, Data: r.Data || "", Total: r.Total === undefined ? "" : r.Total })),
       fechado: !!remote.fechado,
     };
@@ -251,7 +251,43 @@ function pionAuxAuto() {
 }
 function relatoriosPublicadoresCount() { return state.publicadores.filter((p) => p.Status === "Sim").length; }
 function sumEB(list) { return list.reduce((s, x) => s + (Number(x.EB) || 0), 0); }
-function sumHoras(list) { return list.reduce((s, x) => s + (Number(x.Horas) || 0), 0); }
+// "Horas" aqui já é o total (trabalhadas + crédito) — é essa soma que conta
+// para o requisito de pioneiro. Onde precisar dos dois separados (PDF
+// consolidado, ficha S-21), usa Horas e CreditoHoras diretamente.
+function sumHoras(list) { return list.reduce((s, x) => s + (Number(x.Horas) || 0) + (Number(x.CreditoHoras) || 0), 0); }
+
+const LIMITE_HORAS_COM_CREDITO = 55;
+function excedeLimiteComCredito(horas, credito) {
+  const h = Number(horas) || 0;
+  const c = Number(credito) || 0;
+  return c > 0 && (h + c) > LIMITE_HORAS_COM_CREDITO;
+}
+function mapCampoPioneiro(field) {
+  if (field === "horas") return "Horas";
+  if (field === "creditoHoras") return "CreditoHoras";
+  if (field === "eb") return "EB";
+  if (field === "nomeLivre") return "NomeLivre";
+  return field;
+}
+
+// Atualiza só o aviso visual de limite excedido na própria linha, sem
+// redesenhar a tabela inteira (evita perder o foco/cursor durante a digitação).
+function atualizarAvisoLimiteNaLinha(tr, horas, credito) {
+  const tdCredito = tr.querySelector('[data-field="creditoHoras"]')?.closest("td");
+  if (!tdCredito) return;
+  const avisoExistente = tdCredito.querySelector(".aviso-limite");
+  if (avisoExistente) avisoExistente.remove();
+  const excedeu = excedeLimiteComCredito(horas, credito);
+  tr.classList.toggle("status-nao", excedeu);
+  if (excedeu) {
+    const div = document.createElement("div");
+    div.className = "empty-hint aviso-limite";
+    div.style.padding = "2px 0 0";
+    div.style.color = "#9c2020";
+    div.textContent = `⚠ acima de ${LIMITE_HORAS_COM_CREDITO}h com crédito`;
+    tdCredito.appendChild(div);
+  }
+}
 
 // ---------------------------------------------------------------
 // Render
@@ -333,18 +369,25 @@ function renderPioneirosRegulares() {
   const pessoas = ativosPorTipo("PioneiroRegular");
   tbody.innerHTML = "";
   if (pessoas.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" class="empty-hint">Nenhum pioneiro regular cadastrado ainda.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-hint">Nenhum pioneiro regular cadastrado ainda.</td></tr>`;
   }
   pessoas.forEach((c) => {
-    const row = ensureRow(state.pioneirosRegulares, c.Id, () => ({ Id: uid(), CadastroId: c.Id, Horas: "", EB: "" }));
+    const row = ensureRow(state.pioneirosRegulares, c.Id, () => ({ Id: uid(), CadastroId: c.Id, Horas: "", CreditoHoras: "", EB: "" }));
     const tr = document.createElement("tr");
     tr.dataset.cadastroId = c.Id;
+    const excedeu = excedeLimiteComCredito(row.Horas, row.CreditoHoras);
     tr.innerHTML = `
       <td><input type="text" value="${escapeHtml(c.Nome)}" data-field="nome-cadastro" placeholder="Nome" /></td>
       <td><input type="number" min="0" value="${row.Horas === "" ? "" : row.Horas}" data-field="horas" /></td>
+      <td><input type="number" min="0" value="${row.CreditoHoras === "" ? "" : row.CreditoHoras}" data-field="creditoHoras" title="Crédito de horas (soma com Horas, mas o total não pode passar de 55h quando há crédito)" /></td>
       <td><input type="number" min="0" value="${row.EB === "" ? "" : row.EB}" data-field="eb" /></td>
       <td><button class="icon-btn warn" data-inativar="${c.Id}" title="Marcar inativo manualmente">🕒</button></td>
     `;
+    if (excedeu) {
+      tr.classList.add("status-nao");
+      const tdCredito = tr.children[2];
+      tdCredito.innerHTML += `<div class="empty-hint" style="padding:2px 0 0; color:#9c2020;">⚠ acima de ${LIMITE_HORAS_COM_CREDITO}h com crédito</div>`;
+    }
     tbody.appendChild(tr);
   });
   document.getElementById("count-pr").textContent = pessoas.length + " no total";
@@ -356,15 +399,17 @@ function renderPioneirosAuxiliares() {
   const manual = state.pioneirosAuxiliares.filter((p) => !p.CadastroId);
   tbody.innerHTML = "";
   if (auto.length === 0 && manual.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" class="empty-hint">Nenhum pioneiro auxiliar neste mês.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-hint">Nenhum pioneiro auxiliar neste mês.</td></tr>`;
   }
   auto.forEach((p) => {
-    const extra = ensureRow(state.pioneirosAuxiliares, p.CadastroId, () => ({ Id: uid(), CadastroId: p.CadastroId, NomeLivre: "", Horas: "", EB: "" }));
+    const extra = ensureRow(state.pioneirosAuxiliares, p.CadastroId, () => ({ Id: uid(), CadastroId: p.CadastroId, NomeLivre: "", Horas: "", CreditoHoras: "", EB: "" }));
     const tr = document.createElement("tr");
     tr.dataset.autoCadastroId = p.CadastroId;
+    // O limite de 55h com crédito só vale para Pioneiros Regulares — aqui não há aviso.
     tr.innerHTML = `
       <td>${escapeHtml(p.cadastro.Nome)} <span class="badge-auto">auto · Publicadores</span></td>
       <td><input type="number" min="0" value="${extra.Horas === "" ? "" : extra.Horas}" data-field="horas" /></td>
+      <td><input type="number" min="0" value="${extra.CreditoHoras === "" ? "" : extra.CreditoHoras}" data-field="creditoHoras" title="Crédito de horas" /></td>
       <td><input type="number" min="0" value="${p.EB === "" ? "" : p.EB}" data-field="eb-publicador" /></td>
       <td></td>
     `;
@@ -376,6 +421,7 @@ function renderPioneirosAuxiliares() {
     tr.innerHTML = `
       <td><input type="text" value="${escapeHtml(p.NomeLivre)}" data-field="nomeLivre" placeholder="Nome" /></td>
       <td><input type="number" min="0" value="${p.Horas === "" ? "" : p.Horas}" data-field="horas" /></td>
+      <td><input type="number" min="0" value="${p.CreditoHoras === "" ? "" : p.CreditoHoras}" data-field="creditoHoras" title="Crédito de horas" /></td>
       <td><input type="number" min="0" value="${p.EB === "" ? "" : p.EB}" data-field="eb" /></td>
       <td><button class="icon-btn" data-remove="pioneirosAuxiliares" title="Remover">✕</button></td>
     `;
@@ -473,7 +519,7 @@ function cardHtml(c) {
 function auxAllCombined() {
   const auto = pionAuxAuto().map((p) => {
     const extra = state.pioneirosAuxiliares.find((x) => x.CadastroId === p.CadastroId);
-    return { Horas: extra ? extra.Horas : "", EB: p.EB };
+    return { Horas: extra ? extra.Horas : "", CreditoHoras: extra ? extra.CreditoHoras : "", EB: p.EB };
   });
   const manual = state.pioneirosAuxiliares.filter((x) => !x.CadastroId);
   return [...auto, ...manual];
@@ -554,6 +600,7 @@ function renderAll() {
   renderAssistencia();
   renderResumo();
   renderDadosPessoais();
+  renderSeletorPessoaFicha();
   applyLockToDom();
 }
 
@@ -590,8 +637,9 @@ document.addEventListener("input", (e) => {
       const pub = state.publicadores.find((p) => p.CadastroId === cadastroId);
       if (pub) pub.EB = e.target.value;
     } else {
-      const extra = ensureRow(state.pioneirosAuxiliares, cadastroId, () => ({ Id: uid(), CadastroId: cadastroId, NomeLivre: "", Horas: "", EB: "" }));
-      extra[field === "horas" ? "Horas" : field] = e.target.value;
+      const extra = ensureRow(state.pioneirosAuxiliares, cadastroId, () => ({ Id: uid(), CadastroId: cadastroId, NomeLivre: "", Horas: "", CreditoHoras: "", EB: "" }));
+      extra[mapCampoPioneiro(field)] = e.target.value;
+      // Limite de 55h com crédito não se aplica a Pioneiros Auxiliares.
     }
     renderResumo();
     markDirty();
@@ -616,11 +664,12 @@ document.addEventListener("input", (e) => {
     return;
   }
 
-  // Linha de pioneiro regular (horas/EB) — ligada por CadastroId
+  // Linha de pioneiro regular (horas/crédito/EB) — ligada por CadastroId
   if (tr.dataset.cadastroId && tr.closest("#tbody-pioneirosRegulares")) {
     const row = state.pioneirosRegulares.find((p) => p.CadastroId === tr.dataset.cadastroId);
     if (row) {
-      row[field === "horas" ? "Horas" : "EB"] = e.target.value;
+      row[mapCampoPioneiro(field)] = e.target.value;
+      if (field === "horas" || field === "creditoHoras") atualizarAvisoLimiteNaLinha(tr, row.Horas, row.CreditoHoras);
       renderResumo();
       markDirty();
     }
@@ -633,10 +682,13 @@ document.addEventListener("input", (e) => {
     for (const col of ["pioneirosAuxiliares", "assistencia"]) {
       const item = state[col].find((x) => x.Id === id);
       if (item) {
-        const key = field === "nomeLivre" ? "NomeLivre" : field === "horas" ? "Horas" : field === "eb" ? "EB" : field.charAt(0).toUpperCase() + field.slice(1);
+        const key = col === "pioneirosAuxiliares" ? mapCampoPioneiro(field) : field;
         item[key] = e.target.value;
         if (col === "assistencia") renderAssistencia();
-        if (col === "pioneirosAuxiliares") renderResumo();
+        if (col === "pioneirosAuxiliares") {
+          // Limite de 55h com crédito não se aplica a Pioneiros Auxiliares.
+          renderResumo();
+        }
         markDirty();
         return;
       }
@@ -660,7 +712,7 @@ document.addEventListener("click", async (e) => {
   if (addCadastroTipo && !state.fechado) {
     const novo = { Id: uid(), Nome: "", Tipo: addCadastroTipo, Grupo: "", Ativo: true, IrregularStreak: 0, MotivoInativo: "", InativoDesde: "", DataNascimento: "", DataBatismo: "", Sexo: "", Ovelhas: "", Cargo: "" };
     state.cadastro.push(novo);
-    state.pioneirosRegulares.push({ Id: uid(), CadastroId: novo.Id, Horas: "", EB: "" });
+    state.pioneirosRegulares.push({ Id: uid(), CadastroId: novo.Id, Horas: "", CreditoHoras: "", EB: "" });
     renderPioneirosRegulares();
     renderDadosPessoais();
     markDirty();
@@ -669,7 +721,7 @@ document.addEventListener("click", async (e) => {
 
   const addKey = e.target.dataset && e.target.dataset.add;
   if (addKey && !state.fechado) {
-    if (addKey === "pioneirosAuxiliaresManual") state.pioneirosAuxiliares.push({ Id: uid(), CadastroId: "", NomeLivre: "", Horas: "", EB: "" });
+    if (addKey === "pioneirosAuxiliaresManual") state.pioneirosAuxiliares.push({ Id: uid(), CadastroId: "", NomeLivre: "", Horas: "", CreditoHoras: "", EB: "" });
     if (addKey === "assistencia") state.assistencia.push({ Id: uid(), Data: "", Total: "" });
     renderAll();
     markDirty();
@@ -816,10 +868,10 @@ function gerarPdfDoMes() {
     y += 6;
     doc.autoTable({
       startY: y,
-      head: [["Nome", "Horas", "EB"]],
+      head: [["Nome", "Horas", "Créd.", "EB"]],
       body: pioneiros.map((c) => {
-        const row = state.pioneirosRegulares.find((p) => p.CadastroId === c.Id) || { Horas: "", EB: "" };
-        return [c.Nome, row.Horas === "" ? "" : String(row.Horas), row.EB === "" ? "" : String(row.EB)];
+        const row = state.pioneirosRegulares.find((p) => p.CadastroId === c.Id) || { Horas: "", CreditoHoras: "", EB: "" };
+        return [c.Nome, row.Horas === "" ? "" : String(row.Horas), row.CreditoHoras === "" ? "" : String(row.CreditoHoras), row.EB === "" ? "" : String(row.EB)];
       }),
       margin: { left: 40, right: 40 },
       styles: { fontSize: 9 },
@@ -828,16 +880,19 @@ function gerarPdfDoMes() {
     if (y > 700) { doc.addPage(); y = 40; }
   }
 
-  const auxAll = [...pionAuxAuto().map((p) => ({ nome: p.cadastro.Nome, horas: (state.pioneirosAuxiliares.find(x => x.CadastroId === p.CadastroId) || {}).Horas || "", eb: p.EB })),
-                  ...state.pioneirosAuxiliares.filter((p) => !p.CadastroId).map((p) => ({ nome: p.NomeLivre, horas: p.Horas, eb: p.EB }))];
+  const auxAll = [...pionAuxAuto().map((p) => {
+                    const extra = state.pioneirosAuxiliares.find(x => x.CadastroId === p.CadastroId) || {};
+                    return { nome: p.cadastro.Nome, horas: extra.Horas || "", creditoHoras: extra.CreditoHoras || "", eb: p.EB };
+                  }),
+                  ...state.pioneirosAuxiliares.filter((p) => !p.CadastroId).map((p) => ({ nome: p.NomeLivre, horas: p.Horas, creditoHoras: p.CreditoHoras, eb: p.EB }))];
   if (auxAll.length > 0) {
     doc.setFontSize(12);
     doc.text("Pioneiros Auxiliares", 40, y);
     y += 6;
     doc.autoTable({
       startY: y,
-      head: [["Nome", "Horas", "EB"]],
-      body: auxAll.map((p) => [p.nome, p.horas === "" ? "" : String(p.horas), p.eb === "" ? "" : String(p.eb)]),
+      head: [["Nome", "Horas", "Créd.", "EB"]],
+      body: auxAll.map((p) => [p.nome, p.horas === "" ? "" : String(p.horas), p.creditoHoras === "" ? "" : String(p.creditoHoras), p.eb === "" ? "" : String(p.eb)]),
       margin: { left: 40, right: 40 },
       styles: { fontSize: 9 },
     });
@@ -857,9 +912,9 @@ function gerarPdfDoMes() {
       ["Estudos bíblicos (Publicadores)", String(sumEB(state.publicadores))],
       ["Irregulares do Mês", String(irregularesAuto().length)],
       ["Relatórios Pioneiros Regulares", String(ativosPorTipo("PioneiroRegular").length)],
-      ["Horas Pioneiros Regulares", String(sumHoras(state.pioneirosRegulares))],
+      ["Horas Pioneiros Regulares (com crédito)", String(sumHoras(state.pioneirosRegulares))],
       ["Relatórios Pioneiros Auxiliares", String(auxAll.length)],
-      ["Horas Pioneiros Auxiliares", String(sumHoras(auxAll.map(a => ({ Horas: a.horas }))))],
+      ["Horas Pioneiros Auxiliares (com crédito)", String(sumHoras(auxAll.map(a => ({ Horas: a.horas, CreditoHoras: a.creditoHoras }))))],
     ],
     margin: { left: 40, right: 40 },
     styles: { fontSize: 9 },
@@ -922,8 +977,8 @@ document.getElementById("periodoSelect")?.addEventListener("change", (e) => {
   document.getElementById("periodoPersonalizado").style.display = e.target.value === "personalizado" ? "flex" : "none";
 });
 
-function preencherOpcoesAnoServico() {
-  const select = document.getElementById("anoServicoSelect");
+function preencherOpcoesAnoServico(idSelect = "anoServicoSelect") {
+  const select = document.getElementById(idSelect);
   if (!select) return;
   // Usa o mês de referência (mês anterior, que é o que normalmente está sendo
   // fechado) em vez de "hoje" — evita que o padrão pule pro ano de serviço
@@ -968,6 +1023,20 @@ function formatarDataBR(iso) {
   return `${dia}/${mes}/${ano}`;
 }
 
+// No S-21, o campo "Horas" registra o total que conta para o requisito
+// (trabalhadas + crédito). O crédito, quando houver, também é anotado por
+// extenso no campo Observações daquele mês.
+function somaHorasCredito(horas, credito) {
+  const h = Number(horas) || 0;
+  const c = Number(credito) || 0;
+  if (h === 0 && c === 0) return "";
+  return h + c;
+}
+function observacaoCredito(credito) {
+  const c = Number(credito) || 0;
+  return c > 0 ? `Crédito de Horas: ${c}` : "";
+}
+
 async function carregarTemplateFicha() {
   const bytes = await fetch("assets/S-21-T-modelo.pdf").then((r) => r.arrayBuffer());
   return bytes;
@@ -1003,6 +1072,7 @@ async function gerarFichaPdf(templateBytes, pessoa, dadosMeses) {
       draw(FICHA.colunas.horasX, top + FICHA.offsetTexto, m.horas, 8);
       totalHoras += Number(m.horas) || 0;
     }
+    if (m.obs) draw(FICHA.colunas.obsX, top + FICHA.offsetTexto, m.obs, 8);
   });
   if (totalHoras > 0) draw(FICHA.totalHoras.x, FICHA.totalHoras.topY, totalHoras, 9);
 
@@ -1015,17 +1085,15 @@ function slugifyNome(nome) {
     .replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "publicador";
 }
 
-async function gerarFichasAnuais() {
-  const status = document.getElementById("fichasStatus");
-
-  const intervalo = calcularIntervaloFicha();
-  if (intervalo.erro) { status.textContent = intervalo.erro; return; }
-  const { anoInicio, todosMeses, mesInicio, mesFim } = intervalo;
+// Busca (ou monta em branco) os dados mensais de um intervalo, reaproveitado
+// tanto pela geração em lote quanto pela geração individual.
+async function carregarDadosDoIntervalo(intervalo, statusEl) {
+  const { todosMeses, mesInicio, mesFim } = intervalo;
   const idxIni = todosMeses.indexOf(mesInicio);
   const idxFim = todosMeses.indexOf(mesFim);
   const mesesIncluidos = new Set(todosMeses.slice(idxIni, idxFim + 1));
 
-  status.textContent = `Carregando dados de ${mesesIncluidos.size} mês(es)…`;
+  if (statusEl) statusEl.textContent = `Carregando dados de ${mesesIncluidos.size} mês(es)…`;
   const dadosPorMes = {};
   let cadastroFinal = state.cadastro;
   for (const mes of todosMeses) {
@@ -1037,6 +1105,48 @@ async function gerarFichasAnuais() {
     dadosPorMes[mes] = d || { publicadores: [], pioneirosRegulares: [], pioneirosAuxiliares: [] };
     if (d && d.cadastro) cadastroFinal = d.cadastro.map(normalizeCadastro);
   }
+  return { dadosPorMes, cadastroFinal };
+}
+
+// Monta os 12 meses (Set a Ago) de uma pessoa a partir dos dados já carregados.
+function construirDadosMesesPessoa(pessoa, dadosPorMes, todosMeses) {
+  return todosMeses.map((mes) => {
+    const d = dadosPorMes[mes];
+    if (pessoa.Tipo === "PioneiroRegular") {
+      const row = (d.pioneirosRegulares || []).find((p) => p.CadastroId === pessoa.Id);
+      const horas = row ? row.Horas : "";
+      const credito = row ? row.CreditoHoras : "";
+      return {
+        participou: row && (Number(horas) > 0 || Number(credito) > 0),
+        eb: row ? row.EB : "",
+        pioneiroAux: false,
+        horas: somaHorasCredito(horas, credito),
+        obs: observacaoCredito(credito),
+      };
+    }
+    const row = (d.publicadores || []).find((p) => p.CadastroId === pessoa.Id);
+    const isAux = row && row.Status === "Pion. Aux.";
+    const extra = isAux ? (d.pioneirosAuxiliares || []).find((p) => p.CadastroId === pessoa.Id) : null;
+    const horas = extra ? extra.Horas : "";
+    const credito = extra ? extra.CreditoHoras : "";
+    return {
+      participou: row && (row.Status === "Sim" || row.Status === "Pion. Aux."),
+      eb: row ? row.EB : "",
+      pioneiroAux: !!isAux,
+      horas: somaHorasCredito(horas, credito),
+      obs: observacaoCredito(credito),
+    };
+  });
+}
+
+async function gerarFichasAnuais() {
+  const status = document.getElementById("fichasStatus");
+
+  const intervalo = calcularIntervaloFicha();
+  if (intervalo.erro) { status.textContent = intervalo.erro; return; }
+  const { anoInicio, todosMeses, mesInicio, mesFim } = intervalo;
+
+  const { dadosPorMes, cadastroFinal } = await carregarDadosDoIntervalo(intervalo, status);
 
   const pessoas = cadastroFinal.filter((c) => c.Nome && c.Nome.trim() !== "" && (c.Tipo === "Publicador" || c.Tipo === "PioneiroRegular"));
   if (pessoas.length === 0) {
@@ -1049,23 +1159,7 @@ async function gerarFichasAnuais() {
   const zip = new JSZip();
 
   for (const pessoa of pessoas) {
-    const dadosMeses = todosMeses.map((mes) => {
-      const d = dadosPorMes[mes];
-      if (pessoa.Tipo === "PioneiroRegular") {
-        const row = (d.pioneirosRegulares || []).find((p) => p.CadastroId === pessoa.Id);
-        return { participou: row && Number(row.Horas) > 0, eb: row ? row.EB : "", pioneiroAux: false, horas: row ? row.Horas : "" };
-      }
-      const row = (d.publicadores || []).find((p) => p.CadastroId === pessoa.Id);
-      const isAux = row && row.Status === "Pion. Aux.";
-      const extra = isAux ? (d.pioneirosAuxiliares || []).find((p) => p.CadastroId === pessoa.Id) : null;
-      return {
-        participou: row && (row.Status === "Sim" || row.Status === "Pion. Aux."),
-        eb: row ? row.EB : "",
-        pioneiroAux: !!isAux,
-        horas: extra ? extra.Horas : "",
-      };
-    });
-
+    const dadosMeses = construirDadosMesesPessoa(pessoa, dadosPorMes, todosMeses);
     const bytes = await gerarFichaPdf(templateBytes, pessoa, dadosMeses);
     zip.file(`${slugifyNome(pessoa.Nome)}.pdf`, bytes);
   }
@@ -1082,13 +1176,315 @@ async function gerarFichasAnuais() {
   status.textContent = `Pronto! ${pessoas.length} ficha(s) geradas (período: ${mesInicio} a ${mesFim}).`;
 }
 
+function renderSeletorPessoaFicha() {
+  const select = document.getElementById("pessoaFichaSelect");
+  if (!select) return;
+  const valorAnterior = select.value;
+  const pessoas = state.cadastro
+    .filter((c) => c.Nome && c.Nome.trim() !== "" && (c.Tipo === "Publicador" || c.Tipo === "PioneiroRegular"))
+    .sort((a, b) => a.Nome.localeCompare(b.Nome, "pt-BR"));
+  if (pessoas.length === 0) {
+    select.innerHTML = `<option value="">Nenhum publicador cadastrado</option>`;
+    return;
+  }
+  select.innerHTML = pessoas.map((c) => `<option value="${c.Id}">${escapeHtml(c.Nome)}${c.Tipo === "PioneiroRegular" ? " (Pioneiro Regular)" : ""}</option>`).join("");
+  if (pessoas.some((c) => c.Id === valorAnterior)) select.value = valorAnterior;
+}
+
+async function gerarFichaUnica() {
+  const status = document.getElementById("fichasStatus");
+  const cadastroId = document.getElementById("pessoaFichaSelect").value;
+  if (!cadastroId) { status.textContent = "Selecione uma pessoa."; return; }
+
+  const intervalo = calcularIntervaloFicha();
+  if (intervalo.erro) { status.textContent = intervalo.erro; return; }
+  const { todosMeses, mesInicio, mesFim } = intervalo;
+
+  const { dadosPorMes, cadastroFinal } = await carregarDadosDoIntervalo(intervalo, status);
+  const pessoa = cadastroFinal.find((c) => c.Id === cadastroId);
+  if (!pessoa) { status.textContent = "Pessoa não encontrada no cadastro."; return; }
+
+  status.textContent = `Gerando ficha de ${pessoa.Nome}…`;
+  const templateBytes = await carregarTemplateFicha();
+  const dadosMeses = construirDadosMesesPessoa(pessoa, dadosPorMes, todosMeses);
+  const bytes = await gerarFichaPdf(templateBytes, pessoa, dadosMeses);
+
+  const blob = new Blob([bytes], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${slugifyNome(pessoa.Nome)}.pdf`;
+  a.click();
+  URL.revokeObjectURL(url);
+  status.textContent = `Pronto! Ficha de ${pessoa.Nome} gerada (período: ${mesInicio} a ${mesFim}).`;
+}
+
 document.getElementById("btnGerarFichas")?.addEventListener("click", () => {
   gerarFichasAnuais().catch((err) => {
     console.error(err);
     document.getElementById("fichasStatus").textContent = "Erro ao gerar fichas: " + err.message;
   });
 });
+document.getElementById("btnGerarFichaUnica")?.addEventListener("click", () => {
+  gerarFichaUnica().catch((err) => {
+    console.error(err);
+    document.getElementById("fichasStatus").textContent = "Erro ao gerar ficha: " + err.message;
+  });
+});
 preencherOpcoesAnoServico();
+
+// ---------------------------------------------------------------
+// Análise de Atividades — progresso dos Pioneiros Regulares em
+// relação à meta de 600h/ano (média de 50h/mês), Set a Ago.
+// ---------------------------------------------------------------
+const META_HORAS_MES_PIONEIRO = 50;
+const NOMES_ABREV_MES = { "09": "Set", "10": "Out", "11": "Nov", "12": "Dez", "01": "Jan", "02": "Fev", "03": "Mar", "04": "Abr", "05": "Mai", "06": "Jun", "07": "Jul", "08": "Ago" };
+function abrevMes(mesStr) { return NOMES_ABREV_MES[mesStr.split("-")[1]]; }
+
+// Quantos meses do ano de serviço já "passaram" (têm expectativa de
+// relatório), usando o mês anterior como referência — o mesmo mês que o
+// resto do app trata como o mês correntemente sendo fechado.
+function mesesTranscorridosNoAno(anoInicio, todosMeses) {
+  const referencia = mesAnteriorStr();
+  const idx = todosMeses.indexOf(referencia);
+  if (idx !== -1) return idx + 1;
+  const anoServicoRef = anoServicoDoMes(referencia);
+  return anoServicoRef > anoInicio ? 12 : 0;
+}
+
+let ultimaAnalise = null; // guarda o resultado calculado, para os botões de PDF reaproveitarem
+
+async function calcularAnalisePioneiros(anoInicio, statusEl) {
+  const todosMeses = mesesDoAnoServico(anoInicio);
+  if (statusEl) statusEl.textContent = "Carregando dados dos 12 meses…";
+
+  const dadosPorMes = {};
+  let cadastroFinal = state.cadastro;
+  for (const mes of todosMeses) {
+    const d = await fetchMonth(mes);
+    dadosPorMes[mes] = d || { pioneirosRegulares: [] };
+    if (d && d.cadastro) cadastroFinal = d.cadastro.map(normalizeCadastro);
+  }
+
+  const cadastroPioneiros = cadastroFinal
+    .filter((c) => c.Tipo === "PioneiroRegular" && c.Nome && c.Nome.trim() !== "")
+    .sort((a, b) => a.Nome.localeCompare(b.Nome, "pt-BR"));
+
+  const mesesTranscorridos = mesesTranscorridosNoAno(anoInicio, todosMeses);
+  const metaAcumulada = mesesTranscorridos * META_HORAS_MES_PIONEIRO;
+
+  const pioneiros = cadastroPioneiros.map((p) => {
+    let totalHoras = 0;
+    let totalEB = 0;
+    const meses = todosMeses.map((mes) => {
+      const row = (dadosPorMes[mes].pioneirosRegulares || []).find((r) => r.CadastroId === p.Id);
+      const temDado = row && (row.Horas !== "" || row.CreditoHoras !== "");
+      const horas = temDado ? (Number(row.Horas) || 0) + (Number(row.CreditoHoras) || 0) : null;
+      if (horas !== null) {
+        totalHoras += horas;
+        totalEB += Number(row.EB) || 0;
+      }
+      return { mes, abrev: abrevMes(mes), horas };
+    });
+
+    const diferenca = totalHoras - metaAcumulada;
+    let statusLabel = "Regular";
+    let statusClasse = "regular";
+    if (diferenca > 0) { statusLabel = "Adiantado"; statusClasse = "adiantado"; }
+    else if (diferenca < 0) { statusLabel = "Atrasado"; statusClasse = "atrasado"; }
+
+    return { Id: p.Id, Nome: p.Nome, meses, totalHoras, totalEB, diferenca, statusLabel, statusClasse };
+  });
+
+  return { anoInicio, todosMeses, mesesTranscorridos, metaAcumulada, pioneiros };
+}
+
+function renderizarCardsAnalise(analise) {
+  const cardsEl = document.getElementById("analiseCards");
+  cardsEl.innerHTML = analise.pioneiros.map((p) => {
+    const mesesHtml = p.meses.map((m) => `
+      <div class="mes-item ${m.horas === null ? "sem-dado" : ""}">
+        <div class="abrev">${m.abrev}</div>
+        <div class="valor">${m.horas === null ? "—" : m.horas}</div>
+      </div>`).join("");
+    const sinal = p.diferenca > 0 ? "+" : "";
+    return `
+      <div class="pioneiro-card">
+        <div class="nome">${escapeHtml(p.Nome)}</div>
+        <div class="meses-grid">${mesesHtml}</div>
+        <div class="rodape">
+          <div class="totais">Total: <strong>${p.totalHoras}h</strong> · Estudos: <strong>${p.totalEB}</strong></div>
+          <span class="status-badge ${p.statusClasse}">${p.statusLabel} (${sinal}${p.diferenca}h)</span>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderSeletorPessoaAnalise() {
+  const select = document.getElementById("pessoaAnaliseSelect");
+  if (!select || !ultimaAnalise) return;
+  select.innerHTML = ultimaAnalise.pioneiros.map((p) => `<option value="${p.Id}">${escapeHtml(p.Nome)}</option>`).join("");
+}
+
+async function carregarAnalise() {
+  const status = document.getElementById("analiseStatus");
+  const cardsEl = document.getElementById("analiseCards");
+  const anoInicio = Number(document.getElementById("anoAnaliseSelect").value);
+
+  cardsEl.innerHTML = "";
+  document.getElementById("analiseExportar").style.display = "none";
+  ultimaAnalise = await calcularAnalisePioneiros(anoInicio, status);
+
+  if (ultimaAnalise.pioneiros.length === 0) {
+    status.textContent = "Nenhum pioneiro regular cadastrado ainda.";
+    return;
+  }
+
+  renderizarCardsAnalise(ultimaAnalise);
+  renderSeletorPessoaAnalise();
+  document.getElementById("analiseExportar").style.display = "flex";
+  status.textContent = `${ultimaAnalise.pioneiros.length} pioneiro(s) · meta acumulada até agora: ${ultimaAnalise.metaAcumulada}h (${ultimaAnalise.mesesTranscorridos} mês(es) considerados)`;
+}
+
+// ---------------------------------------------------------------
+// PDF da Análise de Atividades — desenha os cards direto no PDF,
+// vários por página (2 colunas), tanto em lote quanto individual.
+// ---------------------------------------------------------------
+const CORES_STATUS_PDF = {
+  regular: { fundo: [221, 240, 250], texto: [27, 111, 150] },
+  adiantado: { fundo: [229, 242, 222], texto: [60, 122, 42] },
+  atrasado: { fundo: [251, 225, 225], texto: [156, 32, 32] },
+};
+
+function desenharUmCardPdf(doc, x, y, largura, altura, p) {
+  const padding = 10;
+  doc.setDrawColor(228, 225, 216);
+  doc.setLineWidth(0.75);
+  doc.rect(x, y, largura, altura);
+
+  doc.setFontSize(11);
+  doc.setFont(undefined, "bold");
+  doc.setTextColor(30, 30, 30);
+  doc.text(p.Nome, x + padding, y + padding + 8);
+  doc.setFont(undefined, "normal");
+
+  const gridTop = y + padding + 18;
+  const gridCols = 4;
+  const cellW = (largura - padding * 2) / gridCols;
+  const cellH = 24;
+  doc.setFontSize(7.5);
+  p.meses.forEach((m, i) => {
+    const row = Math.floor(i / gridCols);
+    const col = i % gridCols;
+    const cellX = x + padding + col * cellW;
+    const cellY = gridTop + row * cellH;
+    doc.setDrawColor(236, 234, 228);
+    doc.rect(cellX, cellY, cellW - 3, cellH - 4);
+    doc.setTextColor(120, 120, 120);
+    doc.text(m.abrev, cellX + cellW / 2 - 1.5, cellY + 9, { align: "center" });
+    doc.setTextColor(30, 30, 30);
+    doc.setFontSize(9);
+    doc.text(m.horas === null ? "—" : String(m.horas), cellX + cellW / 2 - 1.5, cellY + 18, { align: "center" });
+    doc.setFontSize(7.5);
+  });
+
+  const footerY = gridTop + 3 * cellH + 10;
+  doc.setDrawColor(228, 225, 216);
+  doc.line(x + padding, footerY - 8, x + largura - padding, footerY - 8);
+  doc.setFontSize(9);
+  doc.setTextColor(90, 90, 90);
+  doc.text(`Total: ${p.totalHoras}h  ·  Estudos: ${p.totalEB}`, x + padding, footerY);
+
+  const cor = CORES_STATUS_PDF[p.statusClasse] || CORES_STATUS_PDF.regular;
+  const sinal = p.diferenca > 0 ? "+" : "";
+  const textoPill = `${p.statusLabel} (${sinal}${p.diferenca}h)`;
+  doc.setFontSize(8.5);
+  const larguraTexto = doc.getTextWidth(textoPill);
+  const pillW = larguraTexto + 12;
+  const pillH = 15;
+  const pillX = x + largura - padding - pillW;
+  const pillY = footerY - 11;
+  doc.setFillColor(...cor.fundo);
+  doc.roundedRect(pillX, pillY, pillW, pillH, 7, 7, "F");
+  doc.setTextColor(...cor.texto);
+  doc.text(textoPill, pillX + pillW / 2, pillY + pillH / 2 + 3, { align: "center" });
+  doc.setTextColor(0, 0, 0);
+}
+
+function gerarPdfAnalise(analise, pioneiros, nomeArquivo) {
+  if (!window.jspdf) { alert("A biblioteca de geração de PDF ainda não carregou. Verifique sua conexão e tente de novo."); return; }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const margin = 30;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const gap = 14;
+  const cols = 2;
+  const cardWidth = (pageWidth - margin * 2 - gap * (cols - 1)) / cols;
+  const cardHeight = 130;
+  const topPrimeiraPagina = 68;
+
+  doc.setFontSize(14);
+  doc.setFont(undefined, "bold");
+  doc.text("Análise de Atividades — Pioneiros Regulares", margin, 38);
+  doc.setFont(undefined, "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(100, 100, 100);
+  doc.text(
+    `Ano de serviço ${analise.anoInicio}/${analise.anoInicio + 1} · meta acumulada: ${analise.metaAcumulada}h (${analise.mesesTranscorridos} mês(es) considerados)`,
+    margin, 52
+  );
+  doc.setTextColor(0, 0, 0);
+
+  const linhasPrimeiraPagina = Math.floor((pageHeight - topPrimeiraPagina - margin + gap) / (cardHeight + gap));
+  const linhasDemaisPaginas = Math.floor((pageHeight - margin - margin + gap) / (cardHeight + gap));
+  const cardsPrimeiraPagina = linhasPrimeiraPagina * cols;
+  const cardsPorPaginaSeguinte = linhasDemaisPaginas * cols;
+
+  pioneiros.forEach((p, i) => {
+    let idxNaPagina, topPagina, paginaNum;
+    if (i < cardsPrimeiraPagina) {
+      idxNaPagina = i;
+      topPagina = topPrimeiraPagina;
+      paginaNum = 0;
+    } else {
+      const iAjustado = i - cardsPrimeiraPagina;
+      paginaNum = 1 + Math.floor(iAjustado / cardsPorPaginaSeguinte);
+      idxNaPagina = iAjustado % cardsPorPaginaSeguinte;
+      topPagina = margin;
+    }
+    if (paginaNum > 0 && idxNaPagina === 0) doc.addPage();
+
+    const row = Math.floor(idxNaPagina / cols);
+    const col = idxNaPagina % cols;
+    const x = margin + col * (cardWidth + gap);
+    const y = topPagina + row * (cardHeight + gap);
+    desenharUmCardPdf(doc, x, y, cardWidth, cardHeight, p);
+  });
+
+  doc.save(nomeArquivo);
+}
+
+document.getElementById("btnCarregarAnalise")?.addEventListener("click", () => {
+  carregarAnalise().catch((err) => {
+    console.error(err);
+    document.getElementById("analiseStatus").textContent = "Erro ao carregar análise: " + err.message;
+  });
+});
+document.getElementById("btnPdfAnaliseTodos")?.addEventListener("click", () => {
+  if (!ultimaAnalise || ultimaAnalise.pioneiros.length === 0) return;
+  gerarPdfAnalise(ultimaAnalise, ultimaAnalise.pioneiros, `analise-pioneiros-${ultimaAnalise.anoInicio}-${ultimaAnalise.anoInicio + 1}.pdf`);
+});
+document.getElementById("btnPdfAnaliseUm")?.addEventListener("click", () => {
+  if (!ultimaAnalise) return;
+  const id = document.getElementById("pessoaAnaliseSelect").value;
+  const p = ultimaAnalise.pioneiros.find((x) => x.Id === id);
+  if (!p) return;
+  gerarPdfAnalise(ultimaAnalise, [p], `analise-${slugifyNome(p.Nome)}-${ultimaAnalise.anoInicio}-${ultimaAnalise.anoInicio + 1}.pdf`);
+});
+
+preencherOpcoesAnoServico("anoAnaliseSelect");
 
 // ---------------------------------------------------------------
 // Inicialização
