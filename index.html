@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Relatório de Serviço de Campo</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#2F6F6B" />
+<link rel="stylesheet" href="style.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+<body>
+<div id="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <span class="mark">Relatório de Campo</span>
+      <span class="sub">Publicadores &amp; Pioneiros</span>
+    </div>
+    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <div class="month-control">
+        <span style="font-size:12px; color:var(--ink-soft);">Mês</span>
+        <input type="month" id="monthPicker" />
+      </div>
+      <div id="syncStatus" class="sync-status"><span class="dot"></span><span id="syncLabel">—</span></div>
+      <button class="btn" id="btnFecharReabrir" style="display:none;"></button>
+      <button class="btn btn-primary" id="btnSalvar">Salvar</button>
+    </div>
+  </div>
+
+  <div id="mesFechadoAviso" class="banner banner-locked" style="display:none;">
+    Este mês está <strong>fechado</strong>. Os campos abaixo estão travados para evitar alteração
+    de dados já enviados. Clique em "Reabrir mês" no topo se precisar corrigir algo.
+  </div>
+
+  <div id="mesNaoIniciadoAviso" class="banner banner-action" style="display:none;">
+    <div>Este mês ainda não foi iniciado.</div>
+    <button class="btn btn-primary" id="btnIniciarMes">Iniciar mês a partir do cadastro</button>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab-btn active" data-tab="publicadores">Publicadores</button>
+    <button class="tab-btn" data-tab="pioneiros">Pioneiros</button>
+    <button class="tab-btn" data-tab="irregulares">Irregulares &amp; Inativos</button>
+    <button class="tab-btn" data-tab="assistencia">Assistência</button>
+    <button class="tab-btn" data-tab="fichas">Fichas Anuais</button>
+    <button class="tab-btn" data-tab="resumo">Resumo</button>
+  </div>
+
+  <!-- PUBLICADORES -->
+  <div class="panel active" id="panel-publicadores">
+    <div id="gruposContainer"></div>
+    <div class="legend">
+      <span><span class="swatch sim"></span> Sim — participou no ministério</span>
+      <span><span class="swatch nao"></span> Não — conta para Irregulares do Mês</span>
+      <span><span class="swatch aux"></span> Pion. Aux. — enviado para Pioneiros Auxiliares</span>
+    </div>
+  </div>
+
+  <!-- PIONEIROS -->
+  <div class="panel" id="panel-pioneiros">
+    <div class="group-card g4">
+      <div class="group-head"><span>Pioneiros Regulares</span><span class="count" id="count-pr"></span></div>
+      <table>
+        <thead><tr><th>Nome</th><th class="col-narrow">Horas</th><th class="col-narrow">EB</th><th class="col-btn"></th></tr></thead>
+        <tbody id="tbody-pioneirosRegulares"></tbody>
+      </table>
+      <div class="add-row"><button class="btn" data-add-cadastro="PioneiroRegular">+ Adicionar pioneiro regular</button></div>
+    </div>
+
+    <div class="group-card g5">
+      <div class="group-head"><span>Pioneiros Auxiliares</span><span class="count" id="count-pa"></span></div>
+      <table>
+        <thead><tr><th>Nome</th><th class="col-narrow">Horas</th><th class="col-narrow">EB</th><th class="col-btn"></th></tr></thead>
+        <tbody id="tbody-pioneirosAuxiliares"></tbody>
+      </table>
+      <div class="add-row"><button class="btn" data-add="pioneirosAuxiliaresManual">+ Adicionar auxiliar avulso (fora do cadastro)</button></div>
+    </div>
+  </div>
+
+  <!-- IRREGULARES / INATIVOS -->
+  <div class="panel" id="panel-irregulares">
+    <div class="section-title">Irregulares do Mês (automático)</div>
+    <div class="group-card g2">
+      <table>
+        <thead><tr><th>Nome</th><th>Grupo</th><th class="col-narrow">Meses seguidos</th></tr></thead>
+        <tbody id="tbody-irregularesAuto"></tbody>
+      </table>
+    </div>
+
+    <div class="section-title">Inativos</div>
+    <div class="empty-hint" style="padding:0 0 8px;">
+      Pessoas marcadas "Não" por 6 meses seguidos entram aqui automaticamente. Você também pode
+      inativar alguém manualmente clicando no ícone 🕒 na tabela de Publicadores ou Pioneiros.
+    </div>
+    <div class="group-card g5">
+      <table>
+        <thead><tr><th>Nome</th><th>Tipo / Grupo</th><th>Motivo</th><th>Desde</th><th class="col-btn"></th></tr></thead>
+        <tbody id="tbody-inativos"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ASSISTÊNCIA -->
+  <div class="panel" id="panel-assistencia">
+    <div class="summary-grid" id="assistenciaResumo" style="margin-bottom:18px;"></div>
+    <div class="group-card">
+      <div class="group-head"><span>Registro de assistência</span></div>
+      <table>
+        <thead><tr><th class="col-narrow">Data</th><th class="col-status">Tipo (automático)</th><th class="col-narrow">Total</th><th class="col-btn"></th></tr></thead>
+        <tbody id="tbody-assistencia"></tbody>
+      </table>
+      <div class="add-row"><button class="btn" data-add="assistencia">+ Adicionar registro</button></div>
+    </div>
+  </div>
+
+  <!-- FICHAS ANUAIS (S-21-T) -->
+  <div class="panel" id="panel-fichas">
+    <div class="group-card">
+      <div class="group-head"><span>Gerar fichas S-21-T por publicador</span></div>
+      <div style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+        <div class="empty-hint" style="padding:0;">
+          Gera uma ficha (S-21-T) para cada pessoa do Cadastro, com os dados de Setembro a Agosto
+          do ano de serviço escolhido. Campos que o sistema não coleta (data de nascimento, data de
+          batismo, sexo, Ancião/Servo/Ungido/etc.) ficam em branco para preenchimento manual.
+          Baixa um arquivo .zip com um PDF por publicador.
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <label style="font-size:13px; font-weight:600;">Ano de serviço:
+            <select id="anoServicoSelect" style="margin-left:6px;"></select>
+          </label>
+          <button class="btn btn-primary" id="btnGerarFichas">Gerar fichas (.zip)</button>
+        </div>
+        <div id="fichasStatus" class="empty-hint" style="padding:0;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESUMO -->
+  <div class="panel" id="panel-resumo">
+    <div class="add-row" style="padding:0 0 14px;">
+      <button class="btn btn-primary" id="btnGerarPdfMes">⬇ Gerar PDF do mês</button>
+    </div>
+    <div class="section-title">Publicadores</div>
+    <div class="summary-grid" id="resumoPublicadores"></div>
+    <div class="section-title">Pioneiros Regulares</div>
+    <div class="summary-grid" id="resumoPioneirosRegulares"></div>
+    <div class="section-title">Pioneiros Auxiliares</div>
+    <div class="summary-grid" id="resumoPioneirosAuxiliares"></div>
+  </div>
+
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
