@@ -223,6 +223,17 @@ async function loadMonth(mes) {
   renderAll();
 }
 
+// Se o Google Sheets converter uma data (Nascimento/Batismo) por conta
+// própria, ela chega aqui como algo do tipo "1990-05-12T00:00:00.000Z" em
+// vez de "1990-05-12" — e o campo <input type="date"> da tela rejeita
+// esse formato silenciosamente, aparecendo em branco mesmo com o dado
+// salvo na planilha. Isso extrai só a parte "AAAA-MM-DD" que o campo entende.
+function normalizarDataCurta(valor) {
+  if (!valor) return "";
+  const m = String(valor).match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : "";
+}
+
 function normalizeCadastro(r) {
   return {
     Id: String(r.Id),
@@ -233,8 +244,8 @@ function normalizeCadastro(r) {
     IrregularStreak: Number(r.IrregularStreak) || 0,
     MotivoInativo: r.MotivoInativo || "",
     InativoDesde: r.InativoDesde || "",
-    DataNascimento: r.DataNascimento || "",
-    DataBatismo: r.DataBatismo || "",
+    DataNascimento: normalizarDataCurta(r.DataNascimento),
+    DataBatismo: normalizarDataCurta(r.DataBatismo),
     Sexo: r.Sexo || "",
     Ovelhas: r.Ovelhas || "",
     Cargo: r.Cargo || "",
