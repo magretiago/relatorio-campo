@@ -792,7 +792,7 @@ document.addEventListener("click", async (e) => {
     document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
     tabBtn.classList.add("active");
     document.getElementById("panel-" + tabBtn.dataset.tab).classList.add("active");
-    if (tabBtn.dataset.tab === "analise" && !ultimaAnalise) {
+    if (tabBtn.dataset.tab === "analise") {
       carregarAnalise().catch((err) => {
         console.error(err);
         document.getElementById("analiseStatus").textContent = "Erro ao carregar análise: " + err.message;
@@ -1326,8 +1326,9 @@ async function calcularAnalisePioneiros(anoInicio, statusEl) {
   return { anoInicio, todosMeses, mesesTranscorridos, metaAcumulada, pioneiros };
 }
 
-const NOMES_ABREV_MES = { "09": "Set", "10": "Out", "11": "Nov", "12": "Dez", "01": "Jan", "02": "Fev", "03": "Mar", "04": "Abr", "05": "Mai", "06": "Jun", "07": "Jul", "08": "Ago" };
-function abrevMes(mesStr) { return NOMES_ABREV_MES[mesStr.split("-")[1]]; }
+function iniciais(nome) {
+  return (nome || "").trim().charAt(0).toUpperCase() || "?";
+}
 
 function renderizarCardsAnalise(analise) {
   const cardsEl = document.getElementById("analiseCards");
@@ -1336,20 +1337,38 @@ function renderizarCardsAnalise(analise) {
     return;
   }
   cardsEl.innerHTML = analise.pioneiros.map((p) => {
-    const mesesHtml = p.meses.map((m) => `
-      <div class="mes-item ${m.horas === null ? "sem-dado" : ""}">
-        <div class="abrev">${abrevMes(m.mes)}</div>
-        <div class="valor">${m.horas === null ? "—" : m.horas}</div>
-      </div>`).join("");
+    const mesesComDado = p.meses.filter((m) => m.horas !== null);
+    const linhasMeses = mesesComDado.length
+      ? mesesComDado.map((m) => `
+          <div class="linha-mes"><span class="mes">${m.nomeCompleto}</span><span class="valor">${m.horas}h</span></div>
+        `).join("")
+      : `<div class="empty-hint" style="padding:4px 0;">Nenhum mês lançado ainda.</div>`;
+
+    const percentual = analise.metaAcumulada > 0
+      ? Math.round((p.totalHoras / analise.metaAcumulada) * 100)
+      : (p.totalHoras > 0 ? 100 : 0);
+    const larguraBarra = Math.min(percentual, 100);
     const sinal = p.diferenca > 0 ? "+" : "";
+
     return `
-      <div class="pioneiro-card">
-        <div class="nome">${escapeHtml(p.Nome)}</div>
-        <div class="meses-grid">${mesesHtml}</div>
-        <div class="rodape">
-          <div class="totais">Total: <strong>${p.totalHoras}h</strong> · Estudos: <strong>${p.totalEB}</strong></div>
-          <span class="status-badge ${p.statusClasse}">${p.statusLabel} (${sinal}${p.diferenca}h)</span>
+      <div class="pioneiro-card ${p.statusClasse}">
+        <div class="cabecalho">
+          <div class="pessoa">
+            <div class="avatar ${p.statusClasse}">${escapeHtml(iniciais(p.Nome))}</div>
+            <div>
+              <div class="nome">${escapeHtml(p.Nome)}</div>
+              <div class="subtitulo">Ano de serviço ${analise.anoInicio}/${String(analise.anoInicio + 1).slice(-2)}</div>
+            </div>
+          </div>
+          <div class="percentual ${p.statusClasse}">${percentual}%</div>
         </div>
+        <div class="barra-fundo"><div class="barra-preenchida ${p.statusClasse}" style="width:${larguraBarra}%;"></div></div>
+        <div class="lista-meses">${linhasMeses}</div>
+        <div class="stats">
+          <div class="stat-box"><div class="valor">${p.totalHoras}h</div><div class="rotulo">Total horas</div></div>
+          <div class="stat-box"><div class="valor">${p.totalEB}</div><div class="rotulo">Estudos</div></div>
+        </div>
+        <span class="status-badge ${p.statusClasse}" style="align-self:flex-start;">${p.statusLabel} (${sinal}${p.diferenca}h)</span>
       </div>
     `;
   }).join("");

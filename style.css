@@ -117,65 +117,121 @@ html, body {
 .pioneiro-card {
   background: var(--surface);
   border: 1px solid var(--line);
+  border-top: 3px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
+.pioneiro-card.regular { border-top-color: #1b6f96; }
+.pioneiro-card.adiantado { border-top-color: #3c7a2a; }
+.pioneiro-card.atrasado { border-top-color: #9c2020; }
+
+.pioneiro-card .cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pioneiro-card .pessoa {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pioneiro-card .avatar {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+}
+.avatar.regular { background: var(--sim-bg); color: #1b6f96; }
+.avatar.adiantado { background: var(--aux-bg); color: #3c7a2a; }
+.avatar.atrasado { background: var(--nao-bg); color: #9c2020; }
 
 .pioneiro-card .nome {
   font-weight: 700;
   font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.meses-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
+.pioneiro-card .subtitulo {
   font-size: 11px;
-}
-
-.meses-grid .mes-item {
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 3px 4px;
-  text-align: center;
-}
-
-.meses-grid .mes-item .abrev {
   color: var(--ink-soft);
-  font-size: 9px;
-  text-transform: uppercase;
 }
 
-.meses-grid .mes-item .valor {
+.pioneiro-card .percentual {
+  font-size: 22px;
   font-weight: 700;
-  font-size: 12px;
+  flex-shrink: 0;
 }
+.percentual.regular { color: #1b6f96; }
+.percentual.adiantado { color: #3c7a2a; }
+.percentual.atrasado { color: #9c2020; }
 
-.meses-grid .mes-item.sem-dado .valor {
-  color: var(--ink-soft);
-  font-weight: 400;
+.pioneiro-card .barra-fundo {
+  height: 6px;
+  background: var(--bg);
+  border-radius: 999px;
+  overflow: hidden;
 }
+.pioneiro-card .barra-preenchida {
+  height: 100%;
+  border-radius: 999px;
+}
+.barra-preenchida.regular { background: #1b6f96; }
+.barra-preenchida.adiantado { background: #3c7a2a; }
+.barra-preenchida.atrasado { background: #9c2020; }
 
-.pioneiro-card .rodape {
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
+.pioneiro-card .lista-meses {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
+  gap: 2px;
+  max-height: 180px;
+  overflow-y: auto;
 }
 
-.pioneiro-card .totais {
+.pioneiro-card .linha-mes {
+  display: flex;
+  justify-content: space-between;
   font-size: 12px;
-  color: var(--ink-soft);
+  padding: 3px 0;
 }
-.pioneiro-card .totais strong {
-  color: var(--ink);
+.pioneiro-card .linha-mes .mes { color: var(--ink-soft); }
+.pioneiro-card .linha-mes .valor { font-weight: 700; }
+
+.pioneiro-card .stats {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  display: flex;
+  gap: 10px;
+}
+.pioneiro-card .stat-box {
+  flex: 1;
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 8px;
+  text-align: center;
+}
+.pioneiro-card .stat-box .valor {
+  font-size: 17px;
+  font-weight: 700;
+}
+.pioneiro-card .stat-box .rotulo {
+  font-size: 10px;
+  color: var(--ink-soft);
+  text-transform: uppercase;
 }
 
 .status-badge {
