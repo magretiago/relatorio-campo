@@ -64,13 +64,16 @@ let currentMonth = mesAnteriorStr();
 let dirty = false;
 
 // ---------------------------------------------------------------
-// Rascunho local (evita perder o que foi digitado se a sincronização falhar)
+// Rascunho local (evita perder o que foi digitado se a página for
+// recarregada ou a sincronização falhar). Guarda também se esse
+// rascunho já foi (ou não) enviado com sucesso para a Planilha —
+// isso é o que permite recuperar o trabalho não salvo ao recarregar.
 // ---------------------------------------------------------------
 function localKey(mes) { return "relatorio-campo:" + mes; }
 function saveLocal() {
-  try { localStorage.setItem(localKey(currentMonth), JSON.stringify(state)); } catch (e) {}
+  try { localStorage.setItem(localKey(currentMonth), JSON.stringify({ state, dirty })); } catch (e) {}
 }
-function loadLocal(mes) {
+function loadLocalEnvelope(mes) {
   try { const raw = localStorage.getItem(localKey(mes)); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
 }
 
@@ -145,6 +148,7 @@ async function saveMonth(mes) {
     state.cadastro = json.cadastro; // pode ter sido alterado (ex.: alguém virou Inativo)
     setSyncStatus("ok", "Sincronizado");
     dirty = false;
+    saveLocal(); // atualiza o rascunho local marcando que já foi sincronizado
     renderAll();
     return true;
   } catch (err) {
@@ -187,6 +191,19 @@ async function alternarFechado(mes, fechar) {
 // ---------------------------------------------------------------
 async function loadMonth(mes) {
   currentMonth = mes;
+
+  // Se existir um rascunho deste mês que ainda NÃO foi salvo com sucesso na
+  // Planilha, restaura ele em vez de buscar do servidor — senão o trabalho
+  // digitado (e ainda não sincronizado) seria perdido ao recarregar a página.
+  const draftAntesDeBuscar = loadLocalEnvelope(mes);
+  if (draftAntesDeBuscar && draftAntesDeBuscar.dirty) {
+    state = draftAntesDeBuscar.state;
+    dirty = true;
+    renderAll();
+    setSyncStatus("err", "Rascunho não salvo restaurado — clique em Salvar");
+    return;
+  }
+
   const remote = await fetchMonth(mes);
   if (remote) {
     state = {
@@ -197,8 +214,11 @@ async function loadMonth(mes) {
       assistencia: (remote.assistencia || []).map((r) => ({ Id: r.Id, Data: r.Data || "", Total: r.Total === undefined ? "" : r.Total })),
       fechado: !!remote.fechado,
     };
+    dirty = false;
   } else {
-    state = loadLocal(mes) || { cadastro: [], publicadores: [], pioneirosRegulares: [], pioneirosAuxiliares: [], assistencia: [], fechado: false };
+    const draft = loadLocalEnvelope(mes);
+    state = (draft && draft.state) || { cadastro: [], publicadores: [], pioneirosRegulares: [], pioneirosAuxiliares: [], assistencia: [], fechado: false };
+    dirty = !!(draft && draft.dirty);
   }
   renderAll();
 }
