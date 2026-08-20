@@ -1619,8 +1619,8 @@ function renderizarCardsAnalise(analise) {
           <div class="stat-box"><div class="valor">${p.mediaEB.toFixed(1)}</div><div class="rotulo">Estudos (média)</div></div>
         </div>
         <div class="rodape-final">
-          <span class="percentual-inline ${p.statusClasse}">${p.percentualAnual}%</span>
           <span class="status-badge ${p.statusClasse}">${p.statusLabel} (${sinal}${p.diferenca}h)</span>
+          <span class="percentual-inline ${p.statusClasse}">${p.percentualAnual}%</span>
         </div>
       </div>
     `;
