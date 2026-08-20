@@ -67,7 +67,7 @@
     <div class="group-card g4">
       <div class="group-head"><span>Pioneiros Regulares</span><span class="count" id="count-pr"></span></div>
       <table>
-        <thead><tr><th>Nome</th><th class="col-narrow">Horas</th><th class="col-narrow">Créd.</th><th class="col-narrow">EB</th><th class="col-btn"></th></tr></thead>
+        <thead><tr><th>Nome</th><th class="col-narrow">Horas</th><th class="col-narrow">Créd.</th><th class="col-narrow">EB</th><th>Obs.</th><th class="col-btn"></th></tr></thead>
         <tbody id="tbody-pioneirosRegulares"></tbody>
       </table>
       <div class="add-row"><button class="btn" data-add-cadastro="PioneiroRegular">+ Adicionar pioneiro regular</button></div>
@@ -81,7 +81,7 @@
     <div class="group-card g5">
       <div class="group-head"><span>Pioneiros Auxiliares</span><span class="count" id="count-pa"></span></div>
       <table>
-        <thead><tr><th>Nome</th><th class="col-narrow">Horas</th><th class="col-narrow">Créd.</th><th class="col-narrow">EB</th><th class="col-btn"></th></tr></thead>
+        <thead><tr><th>Nome</th><th class="col-narrow">Horas</th><th class="col-narrow">Créd.</th><th class="col-narrow">EB</th><th>Obs.</th><th class="col-btn"></th></tr></thead>
         <tbody id="tbody-pioneirosAuxiliares"></tbody>
       </table>
       <div class="add-row"><button class="btn" data-add="pioneirosAuxiliaresManual">+ Adicionar auxiliar avulso (fora do cadastro)</button></div>
@@ -131,15 +131,44 @@
   <!-- FICHAS ANUAIS (S-21-T) -->
   <div class="panel" id="panel-fichas">
     <div class="group-card">
-      <div class="group-head"><span>Gerar fichas S-21-T por publicador</span></div>
+      <div class="group-head"><span>Ver ficha de uma pessoa (S-21-T)</span></div>
       <div style="padding:16px; display:flex; flex-direction:column; gap:12px;">
         <div class="empty-hint" style="padding:0;">
-          Gera uma ficha (S-21-T) para cada pessoa do Cadastro. A ficha tem posições fixas para os
-          12 meses (Setembro a Agosto), então dá pra preencher o ano completo ou só um período —
-          os meses fora do período escolhido ficam em branco. Data de nascimento, data de batismo,
-          sexo, Ovelhas/Ungido e Designação (Ancião, Servo ministerial, etc.) vêm automaticamente
-          da aba <strong>"Dados Pessoais"</strong> — preencha lá uma vez e toda ficha gerada depois
-          já vem pronta. Baixa um arquivo .zip com um PDF por publicador.
+          A ficha é sempre calculada na hora, a partir dos dados já lançados — não precisa gerar
+          nada com antecedência. Data de nascimento, batismo, sexo, Ovelhas/Ungido e Designação vêm
+          da aba <strong>"Dados Pessoais"</strong> automaticamente.
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <label style="font-size:13px; font-weight:600;">Pessoa:
+            <select id="pessoaFichaSelect" style="margin-left:6px; min-width:220px;"></select>
+          </label>
+          <label style="font-size:13px; font-weight:600;">Ano de serviço:
+            <select id="anoServicoVerSelect" style="margin-left:6px;"></select>
+          </label>
+          <button class="btn btn-primary" id="btnExibirFicha">Exibir S-21</button>
+        </div>
+        <div id="exibirFichaStatus" class="empty-hint" style="padding:0;"></div>
+      </div>
+    </div>
+
+    <div class="group-card" id="fichaExibidaContainer" style="display:none;">
+      <div class="group-head"><span id="fichaExibidaTitulo">Ficha</span></div>
+      <table>
+        <thead><tr><th>Mês</th><th class="col-narrow">Participou</th><th class="col-narrow">Estudos</th><th class="col-narrow">Pion. Aux.</th><th class="col-narrow">Horas</th><th>Observações</th></tr></thead>
+        <tbody id="tbody-fichaExibida"></tbody>
+      </table>
+      <div class="add-row" style="gap:10px;">
+        <button class="btn btn-primary" id="btnGerarPdfFichaExibida">⬇ Gerar PDF desta ficha</button>
+      </div>
+    </div>
+
+    <div class="group-card">
+      <div class="group-head"><span>Gerar em lote (todos de uma vez)</span></div>
+      <div style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+        <div class="empty-hint" style="padding:0;">
+          Gera uma ficha (S-21-T) para cada pessoa do Cadastro, dentro de um único arquivo .zip.
+          A ficha tem posições fixas para os 12 meses (Setembro a Agosto), então dá pra preencher o
+          ano completo ou só um período — os meses fora do período escolhido ficam em branco.
         </div>
         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
           <label style="font-size:13px; font-weight:600;">Ano de serviço:
@@ -168,16 +197,6 @@
           <span class="empty-hint" style="padding:0;">— gera para todo mundo do Cadastro no período acima</span>
         </div>
         <div id="fichasStatus" class="empty-hint" style="padding:0;"></div>
-
-        <div style="border-top:1px solid var(--line); margin:6px 0 0; padding-top:14px; display:flex; flex-direction:column; gap:10px;">
-          <div class="empty-hint" style="padding:0;">Ou gere a ficha de <strong>uma pessoa específica</strong> (usa o mesmo Ano de serviço e Período escolhidos acima):</div>
-          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-            <label style="font-size:13px; font-weight:600;">Pessoa:
-              <select id="pessoaFichaSelect" style="margin-left:6px; min-width:220px;"></select>
-            </label>
-            <button class="btn btn-primary" id="btnGerarFichaUnica">Gerar S-21 desta pessoa</button>
-          </div>
-        </div>
       </div>
     </div>
   </div>
@@ -237,6 +256,8 @@
     <div class="summary-grid" id="resumoPioneirosRegulares"></div>
     <div class="section-title">Pioneiros Auxiliares</div>
     <div class="summary-grid" id="resumoPioneirosAuxiliares"></div>
+    <div class="section-title">Assistência (mês atual)</div>
+    <div class="summary-grid" id="resumoAssistencia"></div>
   </div>
 
 </div>

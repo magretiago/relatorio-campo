@@ -171,14 +171,21 @@ html, body {
   color: var(--ink-soft);
 }
 
-.pioneiro-card .percentual {
-  font-size: 22px;
-  font-weight: 700;
-  flex-shrink: 0;
+.pioneiro-card .rodape-final {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
-.percentual.regular { color: #1b6f96; }
-.percentual.adiantado { color: #3c7a2a; }
-.percentual.atrasado { color: #9c2020; }
+
+.percentual-inline {
+  font-size: 16px;
+  font-weight: 800;
+}
+.percentual-inline.regular { color: #1b6f96; }
+.percentual-inline.adiantado { color: #3c7a2a; }
+.percentual-inline.atrasado { color: #9c2020; }
 
 .pioneiro-card .barra-fundo {
   height: 6px;
