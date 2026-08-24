@@ -42,20 +42,31 @@
     <button class="btn btn-primary" id="btnIniciarMes">Iniciar mês a partir do cadastro</button>
   </div>
 
-  <div class="tabs" id="tabs">
-    <button class="tab-btn active" data-tab="publicadores">Publicadores</button>
+  <div class="menu-principal" id="menuPrincipal">
+    <button class="menu-item active" data-menu="home">Home</button>
+    <button class="menu-item" data-menu="congregacao">Congregação</button>
+    <button class="menu-item" data-menu="estatisticas">Estatísticas</button>
+    <button class="menu-item" data-menu="bancodados">Banco de Dados</button>
+  </div>
+
+  <div class="tabs" id="tabs-congregacao" data-submenu="congregacao" style="display:none;">
+    <button class="tab-btn" data-tab="publicadores">Publicadores</button>
     <button class="tab-btn" data-tab="pioneiros">Pioneiros</button>
     <button class="tab-btn" data-tab="irregulares">Irregulares &amp; Inativos</button>
     <button class="tab-btn" data-tab="assistencia">Assistência</button>
     <button class="tab-btn" data-tab="fichas">Gerar S-21</button>
+  </div>
+  <div class="tabs" id="tabs-estatisticas" data-submenu="estatisticas" style="display:none;">
+    <button class="tab-btn" data-tab="analise">Atividade Pioneiros</button>
+    <button class="tab-btn" data-tab="estatisticas">Atividades Congregação</button>
+  </div>
+  <div class="tabs" id="tabs-bancodados" data-submenu="bancodados" style="display:none;">
     <button class="tab-btn" data-tab="dadospessoais">Dados Pessoais</button>
-    <button class="tab-btn" data-tab="analise">Análise de Atividades</button>
-    <button class="tab-btn" data-tab="resumo">Resumo</button>
-    <button class="tab-btn" data-tab="estatisticas">Estatísticas</button>
+    <button class="tab-btn" data-tab="contatosemergencia">Contatos de Emergência</button>
   </div>
 
   <!-- PUBLICADORES -->
-  <div class="panel active" id="panel-publicadores">
+  <div class="panel" id="panel-publicadores">
     <div id="gruposContainer"></div>
     <div class="legend">
       <span><span class="swatch sim"></span> Sim — participou no ministério</span>
@@ -226,6 +237,28 @@
     </div>
   </div>
 
+  <div class="panel" id="panel-contatosemergencia">
+    <div class="empty-hint" style="padding:0 0 12px;">
+      Telefone da pessoa e dados de quem avisar em caso de emergência. Preenche uma vez por
+      pessoa, fica guardado no Cadastro.
+    </div>
+    <div class="group-card">
+      <table>
+        <thead>
+          <tr>
+            <th>Nome</th>
+            <th class="col-narrow">Telefone</th>
+            <th>Contato de Emergência</th>
+            <th class="col-narrow">Telefone do Contato</th>
+            <th class="col-status">Parentesco</th>
+            <th>Observações</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-contatosEmergencia"></tbody>
+      </table>
+    </div>
+  </div>
+
   <!-- ANÁLISE DE ATIVIDADES (Pioneiros Regulares) -->
   <div class="panel" id="panel-analise">
     <div class="add-row" style="padding:0 0 14px; gap:12px; align-items:center; flex-wrap:wrap;">
@@ -248,7 +281,7 @@
   </div>
 
   <!-- RESUMO -->
-  <div class="panel" id="panel-resumo">
+  <div class="panel active" id="panel-resumo">
     <div class="add-row" style="padding:0 0 14px;">
       <button class="btn btn-primary" id="btnGerarPdfMes">⬇ Gerar PDF do mês</button>
     </div>

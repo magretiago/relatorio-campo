@@ -249,6 +249,11 @@ function normalizeCadastro(r) {
     Sexo: r.Sexo || "",
     Ovelhas: r.Ovelhas || "",
     Cargo: r.Cargo || "",
+    TelefonePublicador: r.TelefonePublicador || "",
+    ContatoEmergenciaNome: r.ContatoEmergenciaNome || "",
+    ContatoEmergenciaTelefone: r.ContatoEmergenciaTelefone || "",
+    ContatoEmergenciaParentesco: r.ContatoEmergenciaParentesco || "",
+    ContatoEmergenciaObs: r.ContatoEmergenciaObs || "",
   };
 }
 
@@ -689,6 +694,30 @@ function renderDadosPessoais() {
   `).join("");
 }
 
+function renderContatosEmergencia() {
+  const tbody = document.getElementById("tbody-contatosEmergencia");
+  if (!tbody) return;
+  const pessoas = state.cadastro.filter((c) => c.Nome && c.Nome.trim() !== "");
+  if (pessoas.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-hint">Nenhum publicador cadastrado ainda.</td></tr>`;
+    return;
+  }
+  const PARENTESCOS = ["Cônjuge", "Pai/Mãe", "Filho(a)", "Irmão(ã)", "Outro"];
+  tbody.innerHTML = pessoas.map((c) => `
+    <tr data-cadastro-id="${c.Id}">
+      <td>${escapeHtml(c.Nome)}${c.Ativo ? "" : ' <span class="badge-auto">inativo</span>'}</td>
+      <td><input type="tel" value="${escapeHtml(c.TelefonePublicador || "")}" data-field="TelefonePublicador" placeholder="(00) 00000-0000" /></td>
+      <td><input type="text" value="${escapeHtml(c.ContatoEmergenciaNome || "")}" data-field="ContatoEmergenciaNome" placeholder="Nome" /></td>
+      <td><input type="tel" value="${escapeHtml(c.ContatoEmergenciaTelefone || "")}" data-field="ContatoEmergenciaTelefone" placeholder="(00) 00000-0000" /></td>
+      <td><select data-field="ContatoEmergenciaParentesco">
+        <option value="" ${!c.ContatoEmergenciaParentesco ? "selected" : ""}>—</option>
+        ${PARENTESCOS.map((p) => `<option value="${p}" ${c.ContatoEmergenciaParentesco === p ? "selected" : ""}>${p}</option>`).join("")}
+      </select></td>
+      <td><input type="text" value="${escapeHtml(c.ContatoEmergenciaObs || "")}" data-field="ContatoEmergenciaObs" placeholder="Ex.: alergia, condição de saúde…" /></td>
+    </tr>
+  `).join("");
+}
+
 function renderAll() {
   document.getElementById("monthPicker").value = currentMonth;
   renderBanners();
@@ -700,6 +729,7 @@ function renderAll() {
   renderAssistencia();
   renderResumo();
   renderDadosPessoais();
+  renderContatosEmergencia();
   renderSeletorPessoaFicha();
   applyLockToDom();
 }
@@ -713,9 +743,10 @@ document.addEventListener("input", (e) => {
   const field = e.target.dataset.field;
   if (!field) return;
 
-  // Dados Pessoais não é informação mensal — continua editável mesmo com o
-  // mês atual fechado, e não interfere na trava dos dados do mês.
-  if (tr.closest("#tbody-dadosPessoais") && tr.dataset.cadastroId) {
+  // Dados Pessoais / Contatos de Emergência não são informação mensal —
+  // continuam editáveis mesmo com o mês atual fechado, e não interferem
+  // na trava dos dados do mês.
+  if ((tr.closest("#tbody-dadosPessoais") || tr.closest("#tbody-contatosEmergencia")) && tr.dataset.cadastroId) {
     const c = cadastroById(tr.dataset.cadastroId);
     if (c) { c[field] = e.target.value; markDirty(); }
     return;
@@ -796,6 +827,64 @@ document.addEventListener("input", (e) => {
   }
 });
 
+// ---------------------------------------------------------------
+// Menu principal (Home / Congregação / Estatísticas / Banco de Dados)
+// e os submenus de abas dentro de cada um.
+// ---------------------------------------------------------------
+const GRUPO_DO_TAB = {
+  resumo: "home",
+  publicadores: "congregacao", pioneiros: "congregacao", irregulares: "congregacao",
+  assistencia: "congregacao", fichas: "congregacao",
+  analise: "estatisticas", estatisticas: "estatisticas",
+  dadospessoais: "bancodados", contatosemergencia: "bancodados",
+};
+const PRIMEIRA_ABA_DO_GRUPO = { congregacao: "publicadores", estatisticas: "analise", bancodados: "dadospessoais" };
+const ultimaAbaPorGrupo = { ...PRIMEIRA_ABA_DO_GRUPO };
+
+function ativarTab(tabId) {
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+  document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+  document.querySelector(`.tab-btn[data-tab="${tabId}"]`)?.classList.add("active");
+  document.getElementById("panel-" + tabId)?.classList.add("active");
+
+  const grupo = GRUPO_DO_TAB[tabId];
+  document.querySelectorAll(".menu-item").forEach((b) => b.classList.remove("active"));
+  document.querySelector(`.menu-item[data-menu="${grupo}"]`)?.classList.add("active");
+
+  if (grupo && grupo !== "home") {
+    ultimaAbaPorGrupo[grupo] = tabId;
+    document.querySelectorAll(".tabs[data-submenu]").forEach((el) => { el.style.display = "none"; });
+    const submenuEl = document.getElementById("tabs-" + grupo);
+    if (submenuEl) submenuEl.style.display = "flex";
+  } else {
+    document.querySelectorAll(".tabs[data-submenu]").forEach((el) => { el.style.display = "none"; });
+  }
+
+  if (tabId === "analise") {
+    carregarAnalise().catch((err) => {
+      console.error(err);
+      document.getElementById("analiseStatus").textContent = "Erro ao carregar análise: " + err.message;
+    });
+  }
+  if (tabId === "resumo") {
+    renderResumo(); // garante que reflita qualquer alteração feita em outras abas
+  }
+  if (tabId === "estatisticas") {
+    carregarEstatisticas().catch((err) => {
+      console.error(err);
+      document.getElementById("estatisticasStatus").textContent = "Erro ao carregar estatísticas: " + err.message;
+    });
+  }
+}
+
+function ativarMenu(grupo) {
+  if (grupo === "home") {
+    ativarTab("resumo");
+    return;
+  }
+  ativarTab(ultimaAbaPorGrupo[grupo] || PRIMEIRA_ABA_DO_GRUPO[grupo]);
+}
+
 document.addEventListener("click", async (e) => {
   const addGrupo = e.target.dataset && e.target.dataset.addGrupo;
   if (addGrupo && !state.fechado) {
@@ -866,27 +955,15 @@ document.addEventListener("click", async (e) => {
     return;
   }
 
+  const menuItem = e.target.closest(".menu-item");
+  if (menuItem) {
+    ativarMenu(menuItem.dataset.menu);
+    return;
+  }
+
   const tabBtn = e.target.closest(".tab-btn");
   if (tabBtn) {
-    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
-    tabBtn.classList.add("active");
-    document.getElementById("panel-" + tabBtn.dataset.tab).classList.add("active");
-    if (tabBtn.dataset.tab === "analise") {
-      carregarAnalise().catch((err) => {
-        console.error(err);
-        document.getElementById("analiseStatus").textContent = "Erro ao carregar análise: " + err.message;
-      });
-    }
-    if (tabBtn.dataset.tab === "resumo") {
-      renderResumo(); // garante que reflita qualquer alteração feita em outras abas
-    }
-    if (tabBtn.dataset.tab === "estatisticas") {
-      carregarEstatisticas().catch((err) => {
-        console.error(err);
-        document.getElementById("estatisticasStatus").textContent = "Erro ao carregar estatísticas: " + err.message;
-      });
-    }
+    ativarTab(tabBtn.dataset.tab);
     return;
   }
 
