@@ -881,6 +881,12 @@ document.addEventListener("click", async (e) => {
     if (tabBtn.dataset.tab === "resumo") {
       renderResumo(); // garante que reflita qualquer alteração feita em outras abas
     }
+    if (tabBtn.dataset.tab === "estatisticas") {
+      carregarEstatisticas().catch((err) => {
+        console.error(err);
+        document.getElementById("estatisticasStatus").textContent = "Erro ao carregar estatísticas: " + err.message;
+      });
+    }
     return;
   }
 
@@ -1722,6 +1728,413 @@ document.getElementById("anoAnaliseSelect")?.addEventListener("change", () => {
 });
 
 preencherOpcoesAnoServico("anoAnaliseSelect");
+
+// ---------------------------------------------------------------
+// Estatísticas — visão consolidada por período (não é mais o mês
+// atual, e sim qualquer intervalo de meses escolhido pelo usuário).
+// ---------------------------------------------------------------
+function mesesEntre(inicio, fim) {
+  const meses = [];
+  let [ano, mes] = inicio.split("-").map(Number);
+  const [anoFim, mesFim] = fim.split("-").map(Number);
+  let guard = 0;
+  while ((ano < anoFim || (ano === anoFim && mes <= mesFim)) && guard < 240) {
+    meses.push(`${ano}-${String(mes).padStart(2, "0")}`);
+    mes++;
+    if (mes > 12) { mes = 1; ano++; }
+    guard++;
+  }
+  return meses;
+}
+
+const NOMES_MES_CURTO = { "01": "Jan", "02": "Fev", "03": "Mar", "04": "Abr", "05": "Mai", "06": "Jun", "07": "Jul", "08": "Ago", "09": "Set", "10": "Out", "11": "Nov", "12": "Dez" };
+function rotuloMesCurto(mes) {
+  const [ano, m] = mes.split("-");
+  return `${NOMES_MES_CURTO[m]}/${ano.slice(2)}`;
+}
+
+async function buscarDadosPeriodo(meses) {
+  const dadosPorMes = {};
+  let cadastroFinal = state.cadastro;
+  for (const mes of meses) {
+    const d = await fetchMonth(mes);
+    dadosPorMes[mes] = d || { cadastro: cadastroFinal, publicadores: [], pioneirosRegulares: [], pioneirosAuxiliares: [], assistencia: [] };
+    if (d && d.cadastro) cadastroFinal = d.cadastro.map(normalizeCadastro);
+  }
+  return { dadosPorMes, cadastroFinal };
+}
+
+let historicoEventosCache = null;
+async function fetchHistoricoEventos() {
+  if (historicoEventosCache) return historicoEventosCache;
+  try {
+    const resp = await fetch(`${APPS_SCRIPT_URL}?action=getHistoricoEventos`);
+    const json = await resp.json();
+    historicoEventosCache = json.ok ? json.data : [];
+  } catch (e) {
+    historicoEventosCache = [];
+  }
+  return historicoEventosCache;
+}
+
+function mediaAssistPorTipo(linhasAssist, tipo) {
+  const arr = linhasAssist.filter((a) => classificarReuniao(a.Data) === tipo);
+  return arr.length ? arr.reduce((s, a) => s + (Number(a.Total) || 0), 0) / arr.length : null;
+}
+
+async function calcularEstatisticas(mesInicio, mesFim, statusEl) {
+  const meses = mesesEntre(mesInicio, mesFim);
+  if (statusEl) statusEl.textContent = `Carregando ${meses.length} mês(es)…`;
+  const { dadosPorMes, cadastroFinal } = await buscarDadosPeriodo(meses);
+  const eventos = (await fetchHistoricoEventos()).filter((e) => meses.includes(e.Mes));
+  const porId = {};
+  cadastroFinal.forEach((c) => { porId[c.Id] = c; });
+
+  // Publicadores
+  const publicadoresPorMes = meses.map((mes) => {
+    const rows = dadosPorMes[mes].publicadores || [];
+    return {
+      mes,
+      ativos: rows.filter((r) => r.Status === "Sim" || r.Status === "Pion. Aux.").length,
+      irregulares: rows.filter((r) => r.Status === "Não").length,
+    };
+  });
+  const irregularesDiferentes = new Set();
+  let estudosPublicadores = 0;
+  const publicadoresComDado = new Set();
+  meses.forEach((mes) => {
+    (dadosPorMes[mes].publicadores || []).forEach((r) => {
+      if (r.Status === "Não") irregularesDiferentes.add(r.CadastroId);
+      if (r.Status === "Sim" || r.Status === "Não") {
+        estudosPublicadores += Number(r.EB) || 0;
+        if (r.Status === "Sim") publicadoresComDado.add(r.CadastroId);
+      }
+    });
+  });
+  const ehTipo = (id, tipo) => porId[id] && porId[id].Tipo === tipo;
+  const novosPublicadores = eventos.filter((e) => e.Tipo === "Criado" && ehTipo(e.CadastroId, "Publicador")).length;
+  const inativados = eventos.filter((e) => e.Tipo === "Inativado" && ehTipo(e.CadastroId, "Publicador")).length;
+  const reativados = eventos.filter((e) => e.Tipo === "Reativado" && ehTipo(e.CadastroId, "Publicador")).length;
+
+  // Pioneiros Regulares
+  const pioneirosPorMes = meses.map((mes) => {
+    const rows = dadosPorMes[mes].pioneirosRegulares || [];
+    return { mes, horas: rows.reduce((s, r) => s + (Number(r.Horas) || 0) + (Number(r.CreditoHoras) || 0), 0) };
+  });
+  const pioneirosDiferentes = new Set();
+  let estudosPioneirosRegulares = 0;
+  meses.forEach((mes) => {
+    (dadosPorMes[mes].pioneirosRegulares || []).forEach((r) => {
+      if (r.Horas !== "" || r.CreditoHoras !== "") pioneirosDiferentes.add(r.CadastroId);
+      estudosPioneirosRegulares += Number(r.EB) || 0;
+    });
+  });
+  const novosPioneiros = eventos.filter((e) => e.Tipo === "Criado" && ehTipo(e.CadastroId, "PioneiroRegular")).length;
+
+  // Pioneiros Auxiliares
+  const auxPorMes = meses.map((mes) => {
+    const d = dadosPorMes[mes];
+    const autoQtd = (d.publicadores || []).filter((r) => r.Status === "Pion. Aux.").length;
+    const avulsos = (d.pioneirosAuxiliares || []).filter((r) => !r.CadastroId);
+    const horas = (d.pioneirosAuxiliares || []).reduce((s, r) => s + (Number(r.Horas) || 0) + (Number(r.CreditoHoras) || 0), 0);
+    return { mes, qtd: autoQtd + avulsos.length, horas };
+  });
+  const auxDiferentes = new Set();
+  let estudosAux = 0;
+  meses.forEach((mes) => {
+    const d = dadosPorMes[mes];
+    (d.publicadores || []).filter((r) => r.Status === "Pion. Aux.").forEach((r) => {
+      auxDiferentes.add(r.CadastroId);
+      estudosAux += Number(r.EB) || 0;
+    });
+    (d.pioneirosAuxiliares || []).filter((r) => !r.CadastroId).forEach((r) => {
+      auxDiferentes.add("avulso:" + r.NomeLivre);
+      estudosAux += Number(r.EB) || 0;
+    });
+  });
+
+  // Estudos bíblicos consolidado
+  const totalEstudosPioneiros = estudosPioneirosRegulares + estudosAux;
+  const totalEstudosGeral = estudosPublicadores + totalEstudosPioneiros;
+  const totalPioneirosDistintos = pioneirosDiferentes.size + auxDiferentes.size;
+  const mediaPorPioneiro = totalPioneirosDistintos > 0 ? totalEstudosPioneiros / totalPioneirosDistintos : 0;
+  const mediaPorPublicador = publicadoresComDado.size > 0 ? estudosPublicadores / publicadoresComDado.size : 0;
+
+  // Assistência
+  const assistPorMes = meses.map((mes) => {
+    const rows = dadosPorMes[mes].assistencia || [];
+    return { mes, meio: mediaAssistPorTipo(rows, "Meio de Semana"), fds: mediaAssistPorTipo(rows, "Fim de Semana") };
+  });
+
+  return {
+    meses, mesInicio, mesFim,
+    publicadoresPorMes, irregularesDiferentes: irregularesDiferentes.size, novosPublicadores, inativados, reativados,
+    pioneirosPorMes, pioneirosDiferentes: pioneirosDiferentes.size, novosPioneiros, estudosPioneirosRegulares,
+    auxPorMes, auxDiferentes: auxDiferentes.size, horasAux: auxPorMes.reduce((s, m) => s + m.horas, 0), estudosAux,
+    totalEstudosGeral, totalEstudosPioneiros, mediaPorPioneiro, mediaPorPublicador,
+    assistPorMes,
+  };
+}
+
+const chartInstances = {};
+function criarOuAtualizarChart(canvasId, config) {
+  if (chartInstances[canvasId]) chartInstances[canvasId].destroy();
+  const el = document.getElementById(canvasId);
+  if (!el) return;
+  chartInstances[canvasId] = new Chart(el, config);
+}
+
+function legendaHtml(itens) {
+  return itens.map((i) => `<span><span class="dot" style="background:${i.cor};"></span>${i.texto}</span>`).join("");
+}
+
+function renderEstatisticasPublicadores(est) {
+  document.getElementById("estPublicadoresCards").innerHTML = [
+    cardHtml({ label: "Novos no período", value: est.novosPublicadores }),
+    cardHtml({ label: "Inativados", value: est.inativados }),
+    cardHtml({ label: "Reativados", value: est.reativados }),
+    cardHtml({ label: "Irregulares no período", value: est.irregularesDiferentes }),
+  ].join("");
+  document.getElementById("estPublicadoresLegenda").innerHTML = legendaHtml([{ cor: "#2a78d6", texto: "Ativos" }, { cor: "#e34948", texto: "Irregulares" }]);
+  criarOuAtualizarChart("chartEstPublicadores", {
+    type: "line",
+    data: {
+      labels: est.publicadoresPorMes.map((m) => rotuloMesCurto(m.mes)),
+      datasets: [
+        { label: "Ativos", data: est.publicadoresPorMes.map((m) => m.ativos), borderColor: "#2a78d6", backgroundColor: "rgba(42,120,214,0.1)", borderWidth: 2, pointRadius: 3, tension: 0.3 },
+        { label: "Irregulares", data: est.publicadoresPorMes.map((m) => m.irregulares), borderColor: "#e34948", backgroundColor: "rgba(227,73,72,0.1)", borderWidth: 2, pointRadius: 3, tension: 0.3 },
+      ],
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } },
+  });
+}
+
+function renderEstatisticasPioneiros(est) {
+  document.getElementById("estPioneirosCards").innerHTML = [
+    cardHtml({ label: "Pioneiros diferentes", value: est.pioneirosDiferentes }),
+    cardHtml({ label: "Novos no período", value: est.novosPioneiros }),
+    cardHtml({ label: "Estudos dirigidos", value: est.estudosPioneirosRegulares }),
+  ].join("");
+  criarOuAtualizarChart("chartEstPioneiros", {
+    type: "line",
+    data: {
+      labels: est.pioneirosPorMes.map((m) => rotuloMesCurto(m.mes)),
+      datasets: [{ label: "Horas", data: est.pioneirosPorMes.map((m) => m.horas), borderColor: "#1baf7a", backgroundColor: "rgba(27,175,122,0.1)", borderWidth: 2, pointRadius: 3, tension: 0.3, fill: true }],
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } },
+  });
+}
+
+function renderEstatisticasAuxiliares(est) {
+  document.getElementById("estAuxiliaresCards").innerHTML = [
+    cardHtml({ label: "Pessoas diferentes", value: est.auxDiferentes }),
+    cardHtml({ label: "Horas totais", value: est.horasAux }),
+    cardHtml({ label: "Estudos dirigidos", value: est.estudosAux }),
+  ].join("");
+  criarOuAtualizarChart("chartEstAuxiliares", {
+    type: "bar",
+    data: {
+      labels: est.auxPorMes.map((m) => rotuloMesCurto(m.mes)),
+      datasets: [{ label: "Pioneiros auxiliares", data: est.auxPorMes.map((m) => m.qtd), backgroundColor: "#eb6834", borderRadius: 4 }],
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } },
+  });
+}
+
+function renderEstatisticasEstudos(est) {
+  document.getElementById("estEstudosCards").innerHTML = [
+    cardHtml({ label: "Total da congregação", value: est.totalEstudosGeral }),
+    cardHtml({ label: "Só de pioneiros", value: est.totalEstudosPioneiros }),
+    cardHtml({ label: "Média por pioneiro", value: est.mediaPorPioneiro.toFixed(1) }),
+    cardHtml({ label: "Média por publicador", value: est.mediaPorPublicador.toFixed(1) }),
+  ].join("");
+  document.getElementById("estEstudosLegenda").innerHTML = legendaHtml([{ cor: "#2a78d6", texto: "Publicadores" }, { cor: "#eb6834", texto: "Pioneiros" }]);
+  criarOuAtualizarChart("chartEstEstudos", {
+    type: "line",
+    data: {
+      labels: est.meses.map((m) => rotuloMesCurto(m)),
+      datasets: [
+        { label: "Publicadores", data: est._estudosPublicadoresPorMes, borderColor: "#2a78d6", backgroundColor: "rgba(42,120,214,0.1)", borderWidth: 2, pointRadius: 3, tension: 0.3 },
+        { label: "Pioneiros", data: est._estudosPioneirosPorMes, borderColor: "#eb6834", backgroundColor: "rgba(235,104,52,0.1)", borderWidth: 2, pointRadius: 3, tension: 0.3 },
+      ],
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } },
+  });
+}
+
+function renderEstatisticasAssistencia(est) {
+  document.getElementById("estAssistLegenda").innerHTML = legendaHtml([{ cor: "#2a78d6", texto: "Meio de Semana" }, { cor: "#eb6834", texto: "Fim de Semana" }]);
+  criarOuAtualizarChart("chartEstAssistencia", {
+    type: "line",
+    data: {
+      labels: est.assistPorMes.map((m) => rotuloMesCurto(m.mes)),
+      datasets: [
+        { label: "Meio de Semana", data: est.assistPorMes.map((m) => m.meio), borderColor: "#2a78d6", backgroundColor: "rgba(42,120,214,0.1)", borderWidth: 2, pointRadius: 3, tension: 0.3, spanGaps: true },
+        { label: "Fim de Semana", data: est.assistPorMes.map((m) => m.fds), borderColor: "#eb6834", backgroundColor: "rgba(235,104,52,0.1)", borderWidth: 2, pointRadius: 3, tension: 0.3, spanGaps: true },
+      ],
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } },
+  });
+}
+
+let ultimaEstatistica = null;
+
+async function carregarEstatisticas() {
+  const status = document.getElementById("estatisticasStatus");
+  const mesInicio = document.getElementById("estMesInicio").value;
+  const mesFim = document.getElementById("estMesFim").value;
+  if (!mesInicio || !mesFim || mesInicio > mesFim) { status.textContent = "Selecione um período válido (De ≤ Até)."; return; }
+
+  const est = await calcularEstatisticas(mesInicio, mesFim, status);
+
+  // Estudos de publicadores/pioneiros mês a mês (pro gráfico da seção "Estudos bíblicos")
+  est._estudosPublicadoresPorMes = [];
+  est._estudosPioneirosPorMes = [];
+  const { dadosPorMes } = await buscarDadosPeriodo(est.meses);
+  est.meses.forEach((mes) => {
+    const d = dadosPorMes[mes];
+    const ebPub = (d.publicadores || []).filter((r) => r.Status === "Sim" || r.Status === "Não").reduce((s, r) => s + (Number(r.EB) || 0), 0);
+    const ebPioReg = (d.pioneirosRegulares || []).reduce((s, r) => s + (Number(r.EB) || 0), 0);
+    const ebAux = (d.publicadores || []).filter((r) => r.Status === "Pion. Aux.").reduce((s, r) => s + (Number(r.EB) || 0), 0)
+      + (d.pioneirosAuxiliares || []).filter((r) => !r.CadastroId).reduce((s, r) => s + (Number(r.EB) || 0), 0);
+    est._estudosPublicadoresPorMes.push(ebPub);
+    est._estudosPioneirosPorMes.push(ebPioReg + ebAux);
+  });
+
+  ultimaEstatistica = est;
+  renderEstatisticasPublicadores(est);
+  renderEstatisticasPioneiros(est);
+  renderEstatisticasAuxiliares(est);
+  renderEstatisticasEstudos(est);
+  renderEstatisticasAssistencia(est);
+  status.textContent = `Período: ${rotuloMesCurto(mesInicio)} a ${rotuloMesCurto(mesFim)} (${est.meses.length} mês(es))`;
+}
+
+document.getElementById("estAnoServicoSelect")?.addEventListener("change", () => {
+  const anoInicio = Number(document.getElementById("estAnoServicoSelect").value);
+  document.getElementById("estMesInicio").value = `${anoInicio}-09`;
+  document.getElementById("estMesFim").value = `${anoInicio + 1}-08`;
+  carregarEstatisticas().catch((err) => {
+    console.error(err);
+    document.getElementById("estatisticasStatus").textContent = "Erro ao carregar estatísticas: " + err.message;
+  });
+});
+document.getElementById("btnCarregarEstatisticas")?.addEventListener("click", () => {
+  carregarEstatisticas().catch((err) => {
+    console.error(err);
+    document.getElementById("estatisticasStatus").textContent = "Erro ao carregar estatísticas: " + err.message;
+  });
+});
+
+// ---- Comparar dois períodos ----
+async function compararPeriodos() {
+  const status = document.getElementById("compararStatus");
+  const aIni = document.getElementById("compA_inicio").value;
+  const aFim = document.getElementById("compA_fim").value;
+  const bIni = document.getElementById("compB_inicio").value;
+  const bFim = document.getElementById("compB_fim").value;
+  if (!aIni || !aFim || !bIni || !bFim || aIni > aFim || bIni > bFim) {
+    status.textContent = "Preencha os dois períodos corretamente (De ≤ Até em cada um).";
+    return;
+  }
+
+  status.textContent = "Calculando…";
+  document.getElementById("compararResultado").style.display = "none";
+
+  const mesesA = mesesEntre(aIni, aFim);
+  const mesesB = mesesEntre(bIni, bFim);
+  const { dadosPorMes: dadosA } = await buscarDadosPeriodo(mesesA);
+  const { dadosPorMes: dadosB } = await buscarDadosPeriodo(mesesB);
+
+  const mediaGeral = (dadosPorMes, meses, tipo) => {
+    let soma = 0, n = 0;
+    meses.forEach((mes) => {
+      (dadosPorMes[mes].assistencia || []).forEach((a) => {
+        if (classificarReuniao(a.Data) === tipo) { soma += Number(a.Total) || 0; n++; }
+      });
+    });
+    return n > 0 ? soma / n : 0;
+  };
+
+  const meioA = mediaGeral(dadosA, mesesA, "Meio de Semana");
+  const fdsA = mediaGeral(dadosA, mesesA, "Fim de Semana");
+  const meioB = mediaGeral(dadosB, mesesB, "Meio de Semana");
+  const fdsB = mediaGeral(dadosB, mesesB, "Fim de Semana");
+  const variacao = (a, b) => (a > 0 ? Math.round(((b - a) / a) * 100) : null);
+  const varMeio = variacao(meioA, meioB);
+  const varFds = variacao(fdsA, fdsB);
+  const fmtVar = (v) => (v === null ? "" : `${v > 0 ? "+" : ""}${v}%`);
+
+  document.getElementById("compararCards").innerHTML = [
+    cardHtml({ label: "Período A — Meio de Semana", value: meioA.toFixed(1) }),
+    cardHtml({ label: "Período A — Fim de Semana", value: fdsA.toFixed(1) }),
+    cardHtml({ label: "Período B — Meio de Semana", value: meioB.toFixed(1), sub: fmtVar(varMeio) }),
+    cardHtml({ label: "Período B — Fim de Semana", value: fdsB.toFixed(1), sub: fmtVar(varFds) }),
+  ].join("");
+
+  criarOuAtualizarChart("chartComparacaoBarras", {
+    type: "bar",
+    data: {
+      labels: ["Meio de Semana", "Fim de Semana"],
+      datasets: [
+        { label: "Período A", data: [meioA, fdsA], backgroundColor: "#2a78d6", borderRadius: 4 },
+        { label: "Período B", data: [meioB, fdsB], backgroundColor: "#eb6834", borderRadius: 4 },
+      ],
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } },
+  });
+
+  const avisoEl = document.getElementById("compararMesAMesAviso");
+  const graficosEl = document.getElementById("compararMesAMesGraficos");
+  if (mesesA.length !== mesesB.length) {
+    graficosEl.style.display = "none";
+    avisoEl.textContent = "Detalhe mês a mês disponível só quando os dois períodos têm a mesma quantidade de meses.";
+  } else if (mesesA.length <= 1) {
+    graficosEl.style.display = "none";
+    avisoEl.textContent = "Detalhe mês a mês disponível a partir de períodos com 2 meses ou mais.";
+  } else {
+    avisoEl.textContent = "";
+    graficosEl.style.display = "grid";
+    const labelsRel = mesesA.map((_, i) => `Mês ${i + 1}`);
+    const serieMes = (dadosPorMes, meses, tipo) => meses.map((mes) => mediaAssistPorTipo(dadosPorMes[mes].assistencia || [], tipo));
+
+    criarOuAtualizarChart("chartCompMeio", {
+      type: "line",
+      data: { labels: labelsRel, datasets: [
+        { label: "Período A", data: serieMes(dadosA, mesesA, "Meio de Semana"), borderColor: "#2a78d6", backgroundColor: "rgba(42,120,214,0.1)", borderWidth: 2, pointRadius: 3, tension: 0.3, spanGaps: true },
+        { label: "Período B", data: serieMes(dadosB, mesesB, "Meio de Semana"), borderColor: "#eb6834", backgroundColor: "rgba(235,104,52,0.1)", borderWidth: 2, pointRadius: 3, tension: 0.3, spanGaps: true },
+      ]},
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } },
+    });
+    criarOuAtualizarChart("chartCompFds", {
+      type: "line",
+      data: { labels: labelsRel, datasets: [
+        { label: "Período A", data: serieMes(dadosA, mesesA, "Fim de Semana"), borderColor: "#2a78d6", backgroundColor: "rgba(42,120,214,0.1)", borderWidth: 2, pointRadius: 3, tension: 0.3, spanGaps: true },
+        { label: "Período B", data: serieMes(dadosB, mesesB, "Fim de Semana"), borderColor: "#eb6834", backgroundColor: "rgba(235,104,52,0.1)", borderWidth: 2, pointRadius: 3, tension: 0.3, spanGaps: true },
+      ]},
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } },
+    });
+  }
+
+  document.getElementById("compararResultado").style.display = "flex";
+  status.textContent = "";
+}
+
+document.getElementById("btnCompararPeriodos")?.addEventListener("click", () => {
+  compararPeriodos().catch((err) => {
+    console.error(err);
+    document.getElementById("compararStatus").textContent = "Erro ao comparar: " + err.message;
+  });
+});
+
+preencherOpcoesAnoServico("estAnoServicoSelect");
+{
+  const anoAtualEst = Number(document.getElementById("estAnoServicoSelect")?.value);
+  if (anoAtualEst) {
+    document.getElementById("estMesInicio").value = `${anoAtualEst}-09`;
+    document.getElementById("estMesFim").value = `${anoAtualEst + 1}-08`;
+  }
+}
 
 // ---------------------------------------------------------------
 // Inicialização

@@ -11,6 +11,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 </head>
 <body>
 <div id="app">
@@ -50,6 +51,7 @@
     <button class="tab-btn" data-tab="dadospessoais">Dados Pessoais</button>
     <button class="tab-btn" data-tab="analise">Análise de Atividades</button>
     <button class="tab-btn" data-tab="resumo">Resumo</button>
+    <button class="tab-btn" data-tab="estatisticas">Estatísticas</button>
   </div>
 
   <!-- PUBLICADORES -->
@@ -258,6 +260,81 @@
     <div class="summary-grid" id="resumoPioneirosAuxiliares"></div>
     <div class="section-title">Assistência (mês atual)</div>
     <div class="summary-grid" id="resumoAssistencia"></div>
+  </div>
+
+  <div class="panel" id="panel-estatisticas">
+    <div class="add-row" style="padding:0 0 14px; gap:12px; align-items:center; flex-wrap:wrap;">
+      <label style="font-size:13px; font-weight:600;">Período:
+        <select id="estAnoServicoSelect" style="margin-left:6px;"></select>
+      </label>
+      <label style="font-size:13px; font-weight:600;">De:
+        <input type="month" id="estMesInicio" style="margin-left:6px;" />
+      </label>
+      <label style="font-size:13px; font-weight:600;">Até:
+        <input type="month" id="estMesFim" style="margin-left:6px;" />
+      </label>
+      <button class="btn btn-primary" id="btnCarregarEstatisticas">Carregar</button>
+      <span id="estatisticasStatus" class="empty-hint" style="padding:0;"></span>
+    </div>
+
+    <div class="section-title">Publicadores</div>
+    <div class="summary-grid" id="estPublicadoresCards"></div>
+    <div class="chart-legend" id="estPublicadoresLegenda"></div>
+    <div class="chart-wrap"><canvas id="chartEstPublicadores"></canvas></div>
+
+    <div class="section-title">Pioneiros Regulares</div>
+    <div class="summary-grid" id="estPioneirosCards"></div>
+    <div class="chart-wrap"><canvas id="chartEstPioneiros"></canvas></div>
+
+    <div class="section-title">Pioneiros Auxiliares</div>
+    <div class="summary-grid" id="estAuxiliaresCards"></div>
+    <div class="chart-wrap"><canvas id="chartEstAuxiliares"></canvas></div>
+
+    <div class="section-title">Estudos bíblicos (consolidado)</div>
+    <div class="summary-grid" id="estEstudosCards"></div>
+    <div class="chart-legend" id="estEstudosLegenda"></div>
+    <div class="chart-wrap"><canvas id="chartEstEstudos"></canvas></div>
+
+    <div class="section-title">Assistência</div>
+    <div class="chart-legend" id="estAssistLegenda"></div>
+    <div class="chart-wrap"><canvas id="chartEstAssistencia"></canvas></div>
+
+    <div class="group-card" style="margin-top:16px;">
+      <div class="group-head"><span>Comparar dois períodos</span></div>
+      <div style="padding:16px; display:flex; flex-direction:column; gap:14px;">
+        <div style="display:flex; gap:12px; flex-wrap:wrap;">
+          <label style="font-size:13px; font-weight:600;">Período A — De:
+            <input type="month" id="compA_inicio" style="margin-left:6px;" />
+          </label>
+          <label style="font-size:13px; font-weight:600;">Até:
+            <input type="month" id="compA_fim" style="margin-left:6px;" />
+          </label>
+          <label style="font-size:13px; font-weight:600;">Período B — De:
+            <input type="month" id="compB_inicio" style="margin-left:6px;" />
+          </label>
+          <label style="font-size:13px; font-weight:600;">Até:
+            <input type="month" id="compB_fim" style="margin-left:6px;" />
+          </label>
+          <button class="btn btn-primary" id="btnCompararPeriodos">Comparar</button>
+        </div>
+        <span id="compararStatus" class="empty-hint" style="padding:0;"></span>
+        <div id="compararResultado" style="display:none; flex-direction:column; gap:14px;">
+          <div class="summary-grid" id="compararCards"></div>
+          <div class="chart-wrap" style="height:220px;"><canvas id="chartComparacaoBarras"></canvas></div>
+          <div id="compararMesAMesAviso" class="empty-hint" style="padding:0;"></div>
+          <div id="compararMesAMesGraficos" style="display:none; grid-template-columns:1fr 1fr; gap:16px;">
+            <div>
+              <div style="font-size:12px; color:var(--ink-soft); text-align:center; margin-bottom:6px;">Meio de Semana</div>
+              <div class="chart-wrap" style="height:180px;"><canvas id="chartCompMeio"></canvas></div>
+            </div>
+            <div>
+              <div style="font-size:12px; color:var(--ink-soft); text-align:center; margin-bottom:6px;">Fim de Semana</div>
+              <div class="chart-wrap" style="height:180px;"><canvas id="chartCompFds"></canvas></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
 </div>
