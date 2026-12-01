@@ -999,7 +999,7 @@ function viewPublicadores() {
           <input id="f-busca" class="inp pl-9" placeholder="Buscar por nome…" value="${esc(S.ui.filtro)}">
         </div>
         <div class="grid grid-cols-2 sm:flex gap-2">
-          <select id="f-grupo" class="inp sm:!w-40"><option value="">Todos os grupos</option>${gruposLista().map(g => `<option ${S.ui.grupo === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
+          <select id="f-grupo" class="inp sm:!w-40"><option value="">Todos os grupos</option>${gruposLista().map(g => `<option ${S.ui.grupo === g ? "selected" : ""}>${esc(g)}</option>`).join("")}<option value="__sem" ${S.ui.grupo === "__sem" ? "selected" : ""}>Sem grupo</option></select>
           <select id="f-tipo" class="inp sm:!w-44">
             <option value="">Todos os tipos</option>
             <option value="pub" ${S.ui.tipo === "pub" ? "selected" : ""}>Publicadores</option>
@@ -1046,7 +1046,7 @@ function preencherPublicadores() {
     const r = rel(p.id, mes);
     if ((S.ui.tipo === "transf") !== transf(p)) return false;
     if (q && !p.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(q)) return false;
-    if (S.ui.grupo && p.grupo !== S.ui.grupo) return false;
+    if (S.ui.grupo && (S.ui.grupo === "__sem" ? !!p.grupo : p.grupo !== S.ui.grupo)) return false;
     if (S.ui.tipo === "pub" && prNoMes(p, mes)) return false;
     if (S.ui.tipo === "pr" && !prNoMes(p, mes)) return false;
     if (S.ui.tipo === "aux" && !bool(r?.auxiliar)) return false;
@@ -1343,7 +1343,7 @@ function viewEmergencia() {
       <div class="relative flex-1 sm:max-w-sm"><i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"></i>
         <input id="em-busca" class="inp pl-9" placeholder="Buscar por nome…" value="${esc(u.emBusca || "")}"></div>
       <div class="grid grid-cols-2 sm:flex gap-2">
-        <select id="em-grupo" class="inp sm:!w-44"><option value="">Todos os grupos</option>${gruposLista().map(g => `<option ${u.emGrupo === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
+        <select id="em-grupo" class="inp sm:!w-44"><option value="">Todos os grupos</option>${gruposLista().map(g => `<option ${u.emGrupo === g ? "selected" : ""}>${esc(g)}</option>`).join("")}<option value="__sem" ${u.emGrupo === "__sem" ? "selected" : ""}>Sem grupo</option></select>
         <select id="em-sit" class="inp sm:!w-40">
           <option value="">Todos</option><option value="falta" ${u.emSit === "falta" ? "selected" : ""}>Falta preencher</option><option value="ok" ${u.emSit === "ok" ? "selected" : ""}>Preenchidos</option>
         </select>
@@ -1359,7 +1359,7 @@ function viewEmergencia() {
     const q = (u.emBusca || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
     const lista = ordenados().filter(p => !transf(p)
       && (!q || p.nome.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(q))
-      && (!u.emGrupo || p.grupo === u.emGrupo)
+      && (!u.emGrupo || (u.emGrupo === "__sem" ? !p.grupo : p.grupo === u.emGrupo))
       && (!u.emSit || (u.emSit === "ok") === temEmergencia(p)));
     $("#em-tbody").innerHTML = lista.length ? lista.map(p => `
       <tr class="hover:bg-slate-50/70">
@@ -1536,7 +1536,10 @@ function modalGrupos() {
             </div>
           </li>`).join("") || `<li class="px-4 py-6 text-center text-sm text-slate-500">Nenhum grupo ainda.</li>`}
       </ul>
-      ${semGrupo ? `<p class="text-xs text-amber-700">${semGrupo} pessoa(s) sem grupo — use "Pessoas" em um grupo para incluí-las.</p>` : ""}
+      ${semGrupo ? `<div class="rounded-lg bg-amber-50 ring-1 ring-amber-200 p-3 text-sm text-amber-900">
+        <p class="font-semibold">${semGrupo} pessoa(s) sem grupo</p>
+        <p class="mt-1">${membros().filter(p => !p.grupo).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).map(p => esc(p.nome)).join(", ")}</p>
+        <p class="mt-1 text-xs text-amber-700">Para incluí-las, use "Pessoas" no grupo desejado.</p></div>` : ""}
       <p class="text-xs text-slate-500">Um grupo existe enquanto tiver pelo menos uma pessoa. Ao criar um grupo, já escolha quem faz parte dele.</p>`,
     onSubmit: () => { abrirDepois(() => modalPessoasGrupo(null)); }
   });
