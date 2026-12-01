@@ -443,7 +443,7 @@ const foiPRNoAno = (p, as) => mesesAnoServico(as).some(m => { const r = rel(p.id
 const tipoPub = p => isPE(p) ? "Pioneiro especial" : isMC(p) ? "Missionário em campo" : isPR(p) ? "Pioneiro regular" : "Publicador";
 /* Situação ativo/inativo: usa a coluna Ativo do Cadastro (calculada pelo sistema atual); sem ela, calcula pelos últimos 6 meses */
 const ativo = (p, mes) => { if (transf(p)) return false; if (p.ativo !== undefined) return bool(p.ativo); for (let i = 0; i < 6; i++) { const r = rel(p.id, addMes(mes, -i)); if (r && bool(r.participou)) return true; } return false; };
-const gruposLista = () => [...new Set(S.publicadores.map(p => p.grupo).filter(Boolean))].sort();
+const gruposLista = () => [...new Set(S.publicadores.filter(p => !p.transferido).map(p => p.grupo).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
 const ordenados = () => [...S.publicadores].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 
 /* ---------- Normalização (formato interno do site) ---------- */
@@ -1010,7 +1010,10 @@ function viewPublicadores() {
           </select>
         </div>
       </div>
-      <button class="btn-pri" onclick="modalNovoPublicador()"><i data-lucide="user-plus" class="w-4 h-4"></i>Novo publicador</button>
+      <div class="grid grid-cols-2 sm:flex gap-2">
+        <button class="btn-sec" onclick="modalGrupos()"><i data-lucide="users-round" class="w-4 h-4"></i>Grupos</button>
+        <button class="btn-pri" onclick="modalNovoPublicador()"><i data-lucide="user-plus" class="w-4 h-4"></i>Novo publicador</button>
+      </div>
     </div>
 
     <section class="card overflow-hidden">
@@ -1121,7 +1124,7 @@ function modalNovoPublicador() {
       <div><label class="lbl">Nome completo *</label><input name="nome" class="inp" required placeholder="Ex.: Maria da Silva"></div>
       <div class="grid grid-cols-2 gap-3">
         <div><label class="lbl">Sexo</label><select name="sexo" class="inp"><option value="M">Masculino</option><option value="F">Feminino</option></select></div>
-        <div><label class="lbl">Grupo</label><input name="grupo" class="inp" list="dl-grupos" placeholder="Grupo 1"><datalist id="dl-grupos">${gruposLista().map(g => `<option value="${esc(g)}">`).join("")}</datalist></div>
+        <div><label class="lbl">Grupo</label><select name="grupo" class="inp"><option value="">Sem grupo</option>${gruposLista().map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join("")}</select></div>
         <div><label class="lbl">Data de nascimento</label><input type="date" name="nascimento" class="inp"></div>
         <div><label class="lbl">Data de batismo</label><input type="date" name="batismo" class="inp"></div>
       </div>
@@ -1503,6 +1506,100 @@ function anosServicoDisponiveis() {
   return Array.from({ length: b - a + 1 }, (_, i) => b - i);
 }
 
+
+/* ---------- Grupos de campo (o grupo fica gravado no Cadastro de cada pessoa) ---------- */
+let gruposTela = [];
+const abrirDepois = f => setTimeout(f, 0);      // abre outro modal depois que o atual fechar
+
+async function gravarGrupos(mudancas) {         // mudancas: [[pessoa, novoGrupo], ...]
+  if (!mudancas.length) return true;
+  const quando = agora();
+  mudancas.forEach(([p, g]) => { p.grupo = g; });
+  return sync(mudancas.map(([p, g]) => ({ sheet: "Cadastro", action: "upsert", keys: ["Id"], data: { Id: p.id, Grupo: g, AtualizadoEm: quando } })));
+}
+
+function modalGrupos() {
+  if (!podeEditar() || !ehAdmin()) return;
+  gruposTela = gruposLista();
+  const qtd = g => membros().filter(p => (p.grupo || "") === g).length;
+  const semGrupo = qtd("");
+  openModal({
+    title: "Grupos de campo", submitLabel: "＋ Novo grupo",
+    body: `
+      <ul class="divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200">
+        ${gruposTela.map((g, i) => `
+          <li class="flex flex-col sm:flex-row sm:items-center gap-2 px-4 py-3">
+            <div class="flex-1 min-w-0"><p class="font-semibold text-slate-900 break-words">${esc(g)}</p><p class="text-xs text-slate-500">${qtd(g)} pessoa(s)</p></div>
+            <div class="flex gap-2 shrink-0">
+              <button type="button" class="btn-sec !py-1.5" onclick="closeModal(); abrirDepois(() => modalRenomearGrupo(${i}))"><i data-lucide="pencil" class="w-4 h-4"></i>Renomear</button>
+              <button type="button" class="btn-sec !py-1.5" onclick="closeModal(); abrirDepois(() => modalPessoasGrupo(${i}))"><i data-lucide="users" class="w-4 h-4"></i>Pessoas</button>
+            </div>
+          </li>`).join("") || `<li class="px-4 py-6 text-center text-sm text-slate-500">Nenhum grupo ainda.</li>`}
+      </ul>
+      ${semGrupo ? `<p class="text-xs text-amber-700">${semGrupo} pessoa(s) sem grupo — use "Pessoas" em um grupo para incluí-las.</p>` : ""}
+      <p class="text-xs text-slate-500">Um grupo existe enquanto tiver pelo menos uma pessoa. Ao criar um grupo, já escolha quem faz parte dele.</p>`,
+    onSubmit: () => { abrirDepois(() => modalPessoasGrupo(null)); }
+  });
+}
+
+function modalRenomearGrupo(i) {
+  const antigo = gruposTela[i];
+  if (antigo === undefined) return;
+  openModal({
+    title: "Renomear grupo", submitLabel: "Renomear",
+    body: `<div><label class="lbl">Novo nome</label><input name="nome" class="inp" required value="${esc(antigo)}"></div>
+      <p class="text-xs text-slate-500">Todas as pessoas de "${esc(antigo)}" passam para o novo nome.</p>`,
+    onSubmit: async fd => {
+      const novo = String(fd.get("nome")).trim();
+      if (!novo || novo === antigo) return;
+      if (gruposLista().includes(novo)) { toast("Já existe um grupo com esse nome. Use \"Pessoas\" para juntar grupos.", "erro"); return false; }
+      const ok = await gravarGrupos(S.publicadores.filter(p => p.grupo === antigo).map(p => [p, novo]));
+      if (ok) toast("Grupo renomeado.");
+      render();
+    }
+  });
+}
+
+/* i = índice do grupo existente; null = novo grupo */
+function modalPessoasGrupo(i) {
+  const novo = i === null, g = novo ? "" : gruposTela[i];
+  const lista = ordenados().filter(p => !transf(p));
+  const origem = p => p.grupo ? (p.grupo === g ? "" : esc(p.grupo)) : "Sem grupo";
+  openModal({
+    title: novo ? "Novo grupo" : `Pessoas · ${esc(g)}`, submitLabel: "Salvar", size: "sm:max-w-xl",
+    body: `
+      ${novo ? `<div><label class="lbl">Nome do grupo</label><input name="nome" class="inp" required placeholder="Ex.: Grupo 4 - Sup. de Grupo: Fulano"></div>` : ""}
+      <div class="relative"><i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"></i>
+        <input id="gp-busca" class="inp pl-9" placeholder="Buscar por nome…"></div>
+      <div id="gp-lista" class="max-h-[45vh] overflow-y-auto scroll-thin rounded-lg ring-1 ring-slate-200 divide-y divide-slate-100">
+        ${lista.map(p => `
+          <label class="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-slate-50" data-nome="${esc(p.nome.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""))}">
+            <input type="checkbox" name="p" value="${p.id}" class="w-4 h-4 accent-indigo-600" ${!novo && p.grupo === g ? "checked" : ""}>
+            <span class="flex-1 min-w-0"><span class="block text-sm font-medium text-slate-800 truncate">${esc(p.nome)}</span>${origem(p) ? `<span class="block text-[11px] text-slate-400 truncate">agora em: ${origem(p)}</span>` : ""}</span>
+          </label>`).join("")}
+      </div>
+      <p class="text-xs text-slate-500">Marcados vêm para este grupo (saindo do grupo atual).${novo ? "" : " Quem for desmarcado fica sem grupo."}</p>`,
+    onSubmit: async fd => {
+      const nome = novo ? String(fd.get("nome")).trim() : g;
+      if (novo && gruposLista().includes(nome)) { toast("Já existe um grupo com esse nome.", "erro"); return false; }
+      const marcados = new Set(fd.getAll("p"));
+      if (novo && !marcados.size) { toast("Escolha pelo menos uma pessoa para o novo grupo.", "erro"); return false; }
+      const mudancas = [];
+      lista.forEach(p => {
+        if (marcados.has(p.id) && p.grupo !== nome) mudancas.push([p, nome]);
+        else if (!marcados.has(p.id) && !novo && p.grupo === nome) mudancas.push([p, ""]);
+      });
+      const ok = await gravarGrupos(mudancas);
+      if (ok) toast(mudancas.length ? `${mudancas.length} pessoa(s) atualizada(s).` : "Nada mudou.");
+      render();
+    }
+  });
+  $("#gp-busca").oninput = e => {
+    const q = e.target.value.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    document.querySelectorAll("#gp-lista label").forEach(l => l.classList.toggle("hidden", !!q && !l.dataset.nome.includes(q)));
+  };
+}
+
 /* ---------- 6.4 FICHA S-21 ---------- */
 /**
  * Monta a ficha S-21-T 11/23 respeitando o modelo oficial:
@@ -1694,7 +1791,16 @@ function viewCadastro() {
           ${chk("anciao", "Ancião")}${chk("servo", "Servo ministerial")}${chk("pr", "Pioneiro regular")}${chk("pe", "Pioneiro especial")}${chk("mc", "Missionário em campo")}
         </div>
         <p class="mt-2 text-xs text-slate-500">Deixou de ser pioneiro? Desmarque e salve: os relatórios seguintes passam a ser de publicador, e os meses anteriores continuam como pioneiro na S-21 e na aba Pioneiros.</p>
-        <div class="mt-4 grid sm:grid-cols-2 gap-4 max-w-xl"><div><label class="lbl">Grupo de campo</label><input name="grupo" class="inp" list="dl-g2" value="${v("grupo")}"><datalist id="dl-g2">${gruposLista().map(g => `<option value="${esc(g)}">`).join("")}</datalist></div>
+        <div class="mt-4 grid sm:grid-cols-2 gap-4 max-w-xl"><div><label class="lbl">Grupo de campo</label>
+            <div class="flex gap-2">
+              <select name="grupoSel" id="cad-grupo" class="inp">
+                <option value="">Sem grupo</option>
+                ${[...new Set([...gruposLista(), ...(p.grupo ? [p.grupo] : [])])].map(g => `<option value="${esc(g)}" ${g === p.grupo ? "selected" : ""}>${esc(g)}</option>`).join("")}
+                <option value="__novo">＋ Novo grupo…</option>
+              </select>
+              <button type="button" class="btn-sec !px-3 shrink-0" title="Gerenciar grupos" onclick="modalGrupos()"><i data-lucide="settings-2" class="w-4 h-4"></i></button>
+            </div>
+            <input name="grupoNovo" id="cad-grupo-novo" class="inp mt-2 hidden" placeholder="Nome do novo grupo"></div>
           <div id="wrap-desde" class="${temHoras(p) ? "" : "hidden"}"><label class="lbl">Pioneiro desde</label><input type="month" name="pioneiroDesde" class="inp" value="${esc(p.pioneiroDesde || desdeSug)}">
             <p class="mt-1 text-xs ${desdeSug ? "text-amber-700" : "text-slate-500"}">${desdeSug ? "Sugestão pelos relatórios — confira e salve." : "Usado para a meta proporcional nos cards."}</p></div></div>`)}
       ${sec("phone", "Contato", "Uso interno da congregação.", `
@@ -1721,6 +1827,7 @@ function viewCadastro() {
   </div>`;
 
   $("#cad-sel").onchange = e => { S.ui.cadastroId = e.target.value; render(); };
+  $("#cad-grupo").onchange = e => { const n = $("#cad-grupo-novo"); n.classList.toggle("hidden", e.target.value !== "__novo"); if (e.target.value === "__novo") n.focus(); };
   document.querySelectorAll('#cad-form input[name=pr], #cad-form input[name=pe], #cad-form input[name=mc]').forEach(ck => ck.onchange = () => {
     const algum = ["pr", "pe", "mc"].some(n => $(`#cad-form input[name=${n}]`).checked);
     $("#wrap-desde").classList.toggle("hidden", !algum);
@@ -1734,6 +1841,8 @@ function viewCadastro() {
     const campos = ["nome", "nascimento", "sexo", "batismo", "esperanca", "grupo", "telefone", "emergNome", "emergParentesco", "emergTelefone", "emergObs", "pioneiroDesde"];
     const obj = { ...(novo ? {} : p), id: novo ? uid() : p.id };
     campos.forEach(k => obj[k] = (fd.get(k) || "").toString().trim());
+    obj.grupo = fd.get("grupoSel") === "__novo" ? String(fd.get("grupoNovo") || "").trim() : String(fd.get("grupoSel") || "");
+    if (fd.get("grupoSel") === "__novo" && !obj.grupo) { toast("Digite o nome do novo grupo.", "erro"); return; }
     ["anciao", "servo", "pr", "pe", "mc"].forEach(k => obj[k] = fd.has(k));
     if (!temHoras(obj)) obj.pioneiroDesde = "";
     else if (!obj.pioneiroDesde) { toast("Informe desde quando é pioneiro.", "erro"); return; }
