@@ -1,0 +1,2141 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#4F46E5">
+<title>Relatório de Serviço de Campo</title>
+
+<!-- ============================================================
+     DEPENDÊNCIAS (todas via CDN — compatível com GitHub Pages)
+     - Tailwind CSS (Play CDN)   - Lucide Icons
+     - html2pdf.js (PDF fiel ao que se vê na tela)
+     - JSZip (geração das fichas S-21 em lote)
+     ============================================================ -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } }
+  };
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<!-- Componentes reutilizáveis (Tailwind @apply) -->
+<style type="text/tailwindcss">
+  @layer components {
+    .btn-pri  { @apply inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 active:scale-[.98] transition disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap; }
+    .btn-ok   { @apply inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 active:scale-[.98] transition disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap; }
+    .btn-sec  { @apply inline-flex items-center justify-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm ring-1 ring-inset ring-slate-300 hover:bg-slate-50 active:scale-[.98] transition whitespace-nowrap; }
+    .btn-icon { @apply inline-flex items-center justify-center rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 transition; }
+    .inp      { @apply block w-full rounded-lg border-0 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 outline-none; }
+    .lbl      { @apply block text-xs font-semibold text-slate-600 mb-1.5; }
+    .card     { @apply bg-white rounded-xl shadow-[0_1px_3px_rgba(15,23,42,.06),0_1px_2px_rgba(15,23,42,.04)] ring-1 ring-slate-200/70; }
+    .th       { @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-50 whitespace-nowrap; }
+    .td       { @apply px-4 py-3 text-sm whitespace-nowrap; }
+    .chk-card { @apply flex items-center gap-3 rounded-lg p-3 ring-1 ring-inset ring-slate-200 cursor-pointer transition hover:bg-slate-50 has-[:checked]:ring-indigo-500 has-[:checked]:bg-indigo-50/60; }
+  }
+</style>
+
+<style>
+  html { -webkit-tap-highlight-color: transparent; }
+  body { font-family: 'Inter', system-ui, sans-serif; }
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+  .modal-in { animation: modalIn .18s ease-out; }
+  @keyframes modalIn { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+  .fade-in { animation: fadeIn .2s ease-out; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .scroll-thin::-webkit-scrollbar { height: 8px; width: 8px; }
+  .scroll-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+  input[type=number]::-webkit-inner-spin-button { opacity: .4; }
+
+  /* ===========================================================
+     FICHA S-21-T 11/23 — reprodução do modelo oficial
+     CSS puro (independente do Tailwind) para máxima fidelidade
+     na tela, na impressão e no PDF.
+     =========================================================== */
+  .s21 { width: 100%; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; padding: 26px 28px 18px; box-sizing: border-box; }
+  .s21 * { box-sizing: border-box; }
+  .s21 h1 { text-align: center; font-weight: 700; font-size: 15px; letter-spacing: .2px; margin: 0 0 16px; }
+  .s21-l { display: flex; align-items: flex-end; gap: 14px; font-size: 12px; margin-bottom: 9px; }
+  .s21-l .rot { white-space: nowrap; }
+  .s21-l .campo { flex: 1 1 auto; border-bottom: 1px solid #000; min-height: 17px; padding: 0 4px 1px; font-size: 12px; }
+  .s21-l .campo.w-dt { flex: 0 0 38%; }
+  .s21-l.priv { gap: 18px; flex-wrap: nowrap; margin-top: 2px; }
+  .s21 .ck { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .s21 .box { width: 12px; height: 12px; border: 1px solid #000; display: inline-flex; align-items: center; justify-content: center; background: #fff; flex: 0 0 12px; padding: 0; }
+  .s21 .box-btn { cursor: pointer; width: 16px; height: 16px; flex-basis: 16px; border-radius: 2px; }
+  .s21 .box-btn:hover:not(:disabled) { background: #EEF2FF; border-color: #4F46E5; }
+  .s21 .box-btn:disabled { cursor: not-allowed; opacity: .55; }
+  table.s21t { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; table-layout: fixed; }
+  .s21t th, .s21t td { border: 1px solid #000; padding: 3px 5px; height: 25px; vertical-align: middle; }
+  .s21t th { font-weight: 700; text-align: center; font-size: 10.5px; line-height: 1.2; height: auto; padding: 5px 4px; }
+  .s21t th .sub { font-weight: 400; font-size: 9px; }
+  .s21t th.as { text-align: left; vertical-align: top; }
+  .s21t th.as .as-ano { margin-top: 6px; border-bottom: 1px solid #000; min-height: 15px; font-weight: 400; font-size: 11px; }
+  .s21t td.mes { text-align: left; }
+  .s21t td.c { text-align: center; }
+  .s21t td.c .box { margin: 0 auto; }
+  .s21t td.obs { font-size: 10px; }
+  .s21t tr.total td { font-weight: 700; }
+  .s21-rod { font-size: 9px; margin-top: 8px; }
+  .s21 input.s21-in { border: 0; background: transparent; width: 100%; text-align: center; font: inherit; color: #000; padding: 2px; border-radius: 3px; outline: none; }
+  .s21 input.s21-in:hover:not(:disabled), .s21 input.s21-in:focus { background: #EEF2FF; box-shadow: inset 0 0 0 1px #A5B4FC; }
+  .s21 input.s21-in:disabled { cursor: not-allowed; }
+  .s21 input.s21-in.esq { text-align: left; }
+  .s21 .obs-ed { display: flex; gap: 4px; align-items: center; }
+  .s21 .obs-ed .cred { flex: 0 0 62px; font-size: 9.5px; color: #4338CA; }
+
+  /* Modo exportação PDF da tabela de atividades: remove rolagem/limites
+     para que o PDF seja a cópia exata do que está na tela. */
+  .pdf-export .overflow-x-auto { overflow: visible !important; }
+  .pdf-export table { min-width: 0 !important; width: 100% !important; }
+  .pdf-export .no-pdf { display: none !important; }
+
+  /* Relatório do mês em PDF */
+  .rm { font-family: Inter, Arial, sans-serif; color: #0f172a; background: #fff; padding: 4px 2px; font-size: 11px; }
+  .rm * { box-sizing: border-box; }
+  .rm-top { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #4F46E5; padding-bottom: 8px; margin-bottom: 12px; }
+  .rm-top h1 { font-size: 18px; margin: 0; font-weight: 800; }
+  .rm-top p { margin: 2px 0 0; color: #64748b; font-size: 11px; }
+  .rm h2 { font-size: 12px; margin: 12px 0 6px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: .04em; }
+  .rm-kpis { display: grid; gap: 6px; }
+  .rm-k { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px 9px; }
+  .rm-k b { display: block; font-size: 17px; font-weight: 800; }
+  .rm-k span { font-size: 9.5px; color: #64748b; text-transform: uppercase; letter-spacing: .03em; }
+  .rm-par { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; align-items: start; }
+  .rm-t { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .rm-t .s { text-align: center; width: 70px; white-space: nowrap; }
+  .rm-t caption { text-align: left; font-weight: 700; font-size: 11.5px; padding: 0 0 4px; }
+  .rm-t th { text-align: left; font-size: 9.5px; text-transform: uppercase; letter-spacing: .03em; color: #64748b; background: #f1f5f9; padding: 4px 6px; }
+  .rm-t td { padding: 3.5px 6px; border-bottom: 1px solid #eef2f6; }
+  .rm-t .n { text-align: center; width: 44px; }
+  .rm-st { font-weight: 700; font-size: 10px; }
+  .rm-sim { color: #047857; } .rm-nao { color: #be123c; } .rm-aux { color: #b45309; } .rm-pend { color: #94a3b8; font-weight: 500; }
+  .rm-rod { margin-top: 14px; color: #94a3b8; font-size: 9px; text-align: right; }
+
+  /* Impressão (@media print) — imprime apenas a área de impressão */
+  #print-area { display: none; }
+  @media print {
+    @page { size: A4 portrait; margin: 10mm; }
+    body > *:not(#print-area) { display: none !important; }
+    #print-area { display: block !important; }
+    .s21 { padding: 0; }
+  }
+</style>
+</head>
+
+<body class="bg-[#F8FAFC] text-slate-800 antialiased">
+
+  <!-- ===================== SIDEBAR (Desktop) ===================== -->
+  <aside class="hidden md:flex fixed inset-y-0 left-0 w-64 flex-col bg-white border-r border-slate-200 z-30">
+    <div class="h-16 flex items-center gap-3 px-5 border-b border-slate-100">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-indigo-500 grid place-items-center text-white shadow-sm shadow-indigo-600/30">
+        <i data-lucide="clipboard-list" class="w-5 h-5"></i>
+      </div>
+      <div class="leading-tight">
+        <p class="text-sm font-bold text-slate-900">Serviço de Campo</p>
+        <p class="text-[11px] text-slate-500" id="side-cong"></p>
+      </div>
+    </div>
+    <nav id="side-nav" class="flex-1 p-3 space-y-1 overflow-y-auto"></nav>
+    <div class="p-4 border-t border-slate-100 space-y-3">
+      <div id="side-user"></div>
+      <div id="sync-status" class="flex items-center gap-2 text-xs text-slate-500"></div>
+      <button id="btn-reset" class="hidden text-[11px] text-slate-400 hover:text-indigo-600 underline underline-offset-2" onclick="restaurarDemo()">Restaurar dados de exemplo</button>
+    </div>
+  </aside>
+
+  <!-- ===================== CONTEÚDO ===================== -->
+  <div class="md:pl-64 min-h-screen">
+    <header class="sticky top-0 z-20 bg-[#F8FAFC]/85 backdrop-blur border-b border-slate-200/70">
+      <div class="max-w-7xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-[11px] font-medium text-slate-500 truncate" id="hdr-sub"></p>
+          <h1 id="hdr-title" class="text-lg md:text-xl font-bold text-slate-900 truncate"></h1>
+        </div>
+        <div class="flex items-center gap-2">
+          <i data-lucide="calendar" class="w-4 h-4 text-slate-400 hidden sm:block"></i>
+          <select id="sel-mes" class="inp !py-2 !w-auto text-sm font-medium" aria-label="Mês de referência"></select>
+        </div>
+      </div>
+    </header>
+    <main id="view" class="max-w-7xl mx-auto px-4 md:px-8 py-6 pb-28 md:pb-12"></main>
+  </div>
+
+  <!-- ===================== BOTTOM NAV (Mobile) ===================== -->
+  <nav id="bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 grid"
+       style="padding-bottom: env(safe-area-inset-bottom)"></nav>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="fixed z-50 top-4 left-4 right-4 md:left-auto md:w-96 flex flex-col gap-2 pointer-events-none"></div>
+  <div id="print-area"></div>
+
+<script>
+/* =====================================================================
+   1. CONFIGURAÇÃO, LOGIN E CAMADA DE API (Google Planilhas)
+   ---------------------------------------------------------------------
+   Backend: apps-script.gs (Web App). Cada pessoa entra com usuário e senha;
+   o script devolve uma sessão temporária e decide, pelo perfil, o que ela
+   pode ver e gravar:
+     • admin    → tudo
+     • lancador → só a tela de lançamentos, só meses abertos
+   Enquanto API_URL for "SUA_API_AQUI", o site roda em modo demonstração
+   (sem login). Para testar o perfil lançador na demonstração, abra o site
+   com ?perfil=lancador no fim do endereço.
+   ===================================================================== */
+const API_URL = "https://script.google.com/macros/s/AKfycbxt_BBULDadkMi2ZvpcBb2EPAObJkH9dyk32wqgn6ED6d6qb7cpihWISdg-PogEgo_G/exec";
+const CONGREGACAO = "Nome da Congregação";
+const MODO_DEMO = !API_URL || API_URL === "SUA_API_AQUI";
+const SOMENTE_LEITURA = false;
+const LIMITE_CREDITO = 55;                 // horas + crédito (só pioneiro regular)
+const LS_KEY = "rsc-demo-v3";
+const LS_SESSAO = "rsc-sessao";
+
+let USUARIO = null;                        // { nome, usuario, perfil }
+let sessaoMem = null;
+const ehAdmin = () => !!USUARIO && USUARIO.perfil === "admin";
+const sessaoAtual = () => { try { return JSON.parse(localStorage.getItem(LS_SESSAO)) || sessaoMem; } catch (e) { return sessaoMem; } };
+const salvarSessao = s => { sessaoMem = s; try { localStorage.setItem(LS_SESSAO, JSON.stringify(s)); } catch (e) {} };
+const limparSessao = () => { sessaoMem = null; try { localStorage.removeItem(LS_SESSAO); } catch (e) {} };
+const token = () => (sessaoAtual() || {}).token || "";
+
+function erroApi(json) { const e = new Error(json.error || "Erro na API"); e.code = json.code; return e; }
+
+/** GET — uma requisição devolve tudo o que o perfil pode ver */
+async function apiGetTudo() {
+  // ====== REQUISIÇÃO GET (popular tabelas) ======
+  const res = await fetch(`${API_URL}?action=all&token=${encodeURIComponent(token())}`);
+  if (!res.ok) throw new Error(`A API respondeu ${res.status}`);
+  const json = await res.json();
+  if (json.ok === false) throw erroApi(json);
+  return json;
+}
+
+/** POST genérico (login, senha, usuários). Devolve o JSON da API. */
+async function apiAcao(body, comSessao = true) {
+  const res = await fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },   // evita o preflight CORS do Apps Script
+    body: JSON.stringify(comSessao ? { token: token(), ...body } : body)
+  });
+  if (!res.ok) throw new Error(`A API respondeu ${res.status}`);
+  const json = await res.json();
+  if (json.code === 401 && comSessao) { limparSessao(); await telaLogin("Sua sessão expirou. Entre novamente."); return apiAcao(body, comSessao); }
+  return json;
+}
+
+/**
+ * POST de dados — lista de operações, validadas e gravadas pelo script:
+ * { token, ops: [ { sheet, action: "upsert" | "delete", keys: [...], data: {...} } ] }
+ */
+async function apiPost(payload) {
+  if (MODO_DEMO) { salvarLocal(); return { ok: true, demo: true }; }
+  // ====== REQUISIÇÃO POST (enviar dados para a planilha) ======
+  const json = await apiAcao(payload);
+  if (json.ok === false) throw erroApi(json);
+  return json;
+}
+
+/* ---------- Tela de login ---------- */
+function telaLogin(msg = "") {
+  return new Promise(resolve => {
+    $("#login-root")?.remove();
+    const el = document.createElement("div");
+    el.id = "login-root";
+    el.className = "fixed inset-0 z-[60] bg-[#F8FAFC] flex items-center justify-center p-4 overflow-y-auto";
+    el.innerHTML = `
+      <form class="card w-full max-w-sm p-6 md:p-8 fade-in" autocomplete="on">
+        <div class="flex flex-col items-center text-center">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-indigo-500 grid place-items-center text-white shadow-lg shadow-indigo-600/30"><i data-lucide="clipboard-list" class="w-6 h-6"></i></div>
+          <h1 class="mt-4 text-xl font-bold text-slate-900">Serviço de Campo</h1>
+          <p class="text-sm text-slate-500">${esc(CONGREGACAO)}</p>
+        </div>
+        <p id="login-msg" class="mt-5 text-sm font-medium text-rose-600 ${msg ? "" : "hidden"}">${esc(msg)}</p>
+        <div class="mt-5 space-y-4">
+          <div><label class="lbl" for="login-u">Usuário</label><input id="login-u" name="usuario" class="inp" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+          <div><label class="lbl" for="login-s">Senha</label><input id="login-s" name="senha" type="password" class="inp" autocomplete="current-password" required></div>
+        </div>
+        <button type="submit" class="btn-pri w-full mt-6"><i data-lucide="log-in" class="w-4 h-4"></i>Entrar</button>
+        <p class="mt-4 text-xs text-slate-400 text-center">Esqueceu a senha? Peça ao administrador para criar uma nova.</p>
+      </form>`;
+    document.body.appendChild(el); icons();
+    setTimeout(() => $("#login-u")?.focus(), 50);
+    const form = el.querySelector("form"), btn = form.querySelector("button");
+    const aviso = t => { const m = $("#login-msg"); m.textContent = t; m.classList.remove("hidden"); };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      btn.disabled = true;
+      try {
+        const fd = new FormData(form);
+        const r = await apiAcao({ action: "login", usuario: String(fd.get("usuario")).trim(), senha: String(fd.get("senha")) }, false);
+        if (!r.ok) { aviso(r.error || "Não foi possível entrar."); return; }
+        salvarSessao({ token: r.token, usuario: r.usuario });
+        USUARIO = r.usuario;
+        el.remove(); resolve();
+      } catch (err) { console.error(err); aviso("Não foi possível conectar. Verifique a internet e tente de novo."); }
+      finally { btn.disabled = false; }
+    };
+  });
+}
+
+async function conectar() {
+  if (MODO_DEMO) {
+    const perfil = new URLSearchParams(location.search).get("perfil") === "lancador" ? "lancador" : "admin";
+    USUARIO = { nome: perfil === "admin" ? "Demonstração" : "Lançador (demo)", usuario: "demo", perfil };
+    return carregarDados();
+  }
+  if (!token()) await telaLogin();
+  for (let t = 0; t < 5; t++) {
+    try { return await carregarDados(); }
+    catch (e) { if (e.code !== 401) throw e; limparSessao(); await telaLogin("Sua sessão expirou. Entre novamente."); }
+  }
+  throw new Error("Não foi possível entrar.");
+}
+
+function sair() {
+  if (!MODO_DEMO && token()) apiAcao({ action: "logout" }).catch(() => {});
+  limparSessao();
+  history.replaceState(null, "", location.pathname + location.search);
+  location.reload();
+}
+
+function modalMinhaSenha() {
+  if (MODO_DEMO) { toast("Na demonstração não há senha.", "aviso"); return; }
+  openModal({
+    title: "Minha senha", submitLabel: "Trocar senha",
+    body: `
+      <div><label class="lbl">Senha atual</label><input type="password" name="atual" class="inp" autocomplete="current-password" required></div>
+      <div><label class="lbl">Nova senha</label><input type="password" name="nova" class="inp" autocomplete="new-password" minlength="6" required></div>
+      <div><label class="lbl">Repita a nova senha</label><input type="password" name="nova2" class="inp" autocomplete="new-password" minlength="6" required></div>`,
+    onSubmit: async fd => {
+      if (fd.get("nova") !== fd.get("nova2")) { toast("As duas senhas novas não são iguais.", "erro"); return false; }
+      const r = await apiAcao({ action: "minhaSenha", senhaAtual: fd.get("atual"), novaSenha: fd.get("nova") });
+      if (!r.ok) { toast(esc(r.error || "Não foi possível trocar a senha."), "erro"); return false; }
+      toast("Senha alterada.");
+    }
+  });
+}
+
+/* =====================================================================
+   2. UTILITÁRIOS
+   ===================================================================== */
+const $ = (s, el = document) => el.querySelector(s);
+const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const MESES_S21 = ["Setembro","Outubro","Novembro","Dezembro","Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto"];
+const pad = n => String(n).padStart(2, "0");
+const ym = (y, m) => `${y}-${pad(m)}`;                               // m = 1..12
+const parseYm = s => { const [y, m] = s.split("-").map(Number); return { y, m }; };
+const addMes = (s, n) => { const { y, m } = parseYm(s); const t = y * 12 + (m - 1) + n; return ym(Math.floor(t / 12), (t % 12) + 1); };
+const nomeMes = s => { const { y, m } = parseYm(s); return `${MESES[m - 1]} ${y}`; };
+const abrevMes = s => MESES[parseYm(s).m - 1].slice(0, 3);
+const anoServico = s => { const { y, m } = parseYm(s); return m >= 9 ? y + 1 : y; };   // AS 2027 = set/2026–ago/2027
+const mesesAnoServico = as => Array.from({ length: 12 }, (_, i) => addMes(ym(as - 1, 9), i));
+const rangeMeses = (a, b) => { if (a > b) [a, b] = [b, a]; const out = []; for (let c = a; c <= b; c = addMes(c, 1)) out.push(c); return out; };
+const fmtData = iso => iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "";
+const isoLocal = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const mesAtual = () => { const d = new Date(); return ym(d.getFullYear(), d.getMonth() + 1); };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = () => "id-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);   // mesmo padrão de Id da planilha
+const bool = v => v === true || v === 1 || ["true", "TRUE", "1", "Sim", "sim", "x", "X"].includes(v);
+const num = v => Number(v) || 0;
+const fmtN = (n, d = 0) => Number(n).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const arquivoSeguro = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w]+/g, "_").replace(/^_|_$/g, "");
+const icons = () => window.lucide && lucide.createIcons();
+const CHECK = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#000" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+/* =====================================================================
+   3. DADOS FICTÍCIOS (modo demonstração)
+   ===================================================================== */
+function gerarMock() {
+  const rnd = mulberry32(2027);
+  const ri = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+  const nomes = [
+    ["Ana Beatriz Moreira","F"],["Carlos Eduardo Lima","M"],["Débora Santos Oliveira","F"],["Eduardo Ferreira Costa","M"],
+    ["Fernanda Ribeiro Alves","F"],["Gabriel Souza Martins","M"],["Helena Carvalho Dias","F"],["Igor Nascimento Rocha","M"],
+    ["Juliana Pereira Gomes","F"],["Lucas Almeida Barbosa","M"],["Mariana Teixeira Pinto","F"],["Natanael Cardoso Freitas","M"],
+    ["Olívia Mendes Araújo","F"],["Paulo Henrique Duarte","M"],["Rebeca Monteiro Castro","F"],["Samuel Vieira Lopes","M"]
+  ];
+  const grupos = ["Grupo 1", "Grupo 2", "Grupo 3"];
+  const parentescos = ["Cônjuge", "Mãe", "Pai", "Irmão(ã)", "Filho(a)"];
+  const publicadores = nomes.map(([nome, sexo], i) => {
+    const anoN = ri(1952, 2008);
+    return {
+      id: "P" + pad(i + 1).padStart(3, "0"), nome, sexo,
+      nascimento: `${anoN}-${pad(ri(1, 12))}-${pad(ri(1, 28))}`,
+      batismo: `${Math.min(2025, anoN + ri(12, 25))}-${pad(ri(1, 12))}-${pad(ri(1, 28))}`,
+      esperanca: i === 7 ? "U" : "OO",
+      anciao: [1, 3, 7].includes(i), servo: [5, 9, 13].includes(i),
+      pr: [0, 2, 6, 10].includes(i), pe: false, mc: false,
+      grupo: grupos[i % 3],
+      telefone: `(11) 9${ri(8100, 9899)}-${ri(1000, 9999)}`,
+      email: nome.split(" ")[0].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") + "@exemplo.com",
+      endereco: `Rua das Acácias, ${ri(10, 990)}`,
+      emergNome: `${["Maria", "José", "Rita", "João", "Clara"][i % 5]} ${nome.split(" ").slice(-1)[0]}`,
+      emergParentesco: parentescos[i % 5],
+      emergTelefone: `(11) 9${ri(8100, 9899)}-${ri(1000, 9999)}`
+    };
+  });
+
+  const relatorios = [];
+  for (const mes of rangeMeses("2025-09", "2026-10")) {
+    publicadores.forEach((p, idx) => {
+      if (idx === 15 && mes >= "2026-04") return;                 // publicador que ficou inativo
+      if (mes === "2026-10" && [4, 11, 12].includes(idx)) return;  // relatórios pendentes no mês aberto
+      const m = parseYm(mes).m;
+      const ehPR = p.pr;
+      const participou = ehPR || rnd() > 0.06;
+      const aux = !ehPR && participou && rnd() < ([3, 4].includes(m) ? 0.35 : 0.08);
+      const horas = ehPR ? ri(40, 68) : aux ? (rnd() > .5 ? 30 : 15) + ri(0, 8) : 0;
+      const credito = ehPR && rnd() < 0.15 ? ri(5, 12) : 0;
+      const estudos = participou ? Math.floor(rnd() * (ehPR ? 4 : 2.4)) : 0;
+      relatorios.push({ id: `R-${p.id}-${mes}`, pubId: p.id, mes, fonte: ehPR ? "PR" : "PUB", participou, estudos, auxiliar: aux, horas, credito,
+        obs: credito ? "Trabalho teocrático" : (aux && rnd() > .6 ? "Campanha especial" : "") });
+    });
+  }
+
+  const assistencia = [];
+  const d = new Date(2025, 8, 7), lim = new Date(2026, 9, 31);
+  while (d <= lim) {
+    const bonus = d.getMonth() === 3 ? 18 : 0;
+    assistencia.push({ id: "A" + isoLocal(d) + "f", data: isoLocal(d), tipo: "fim", total: ri(78, 96) + bonus });
+    const q = new Date(d); q.setDate(q.getDate() + 4);
+    if (q <= lim) assistencia.push({ id: "A" + isoLocal(q) + "m", data: isoLocal(q), tipo: "meio", total: ri(64, 84) + bonus });
+    d.setDate(d.getDate() + 7);
+  }
+
+  const meses = rangeMeses("2025-09", "2026-10").map(mes => ({ mes, status: mes < "2026-10" ? "fechado" : "aberto" }));
+  const usuarios = [
+    { Id: "u1", Nome: "Demonstração", Usuario: "admin", Perfil: "admin", Ativo: true, UltimoAcesso: new Date().toISOString() },
+    { Id: "u2", Nome: "Maria Lançadora", Usuario: "maria", Perfil: "lancador", Ativo: true, UltimoAcesso: "" }
+  ];
+  return { publicadores, relatorios, assistencia, meses, usuarios };
+}
+
+/* =====================================================================
+   4. ESTADO E CAMADA DE DADOS
+   ===================================================================== */
+const S = {
+  publicadores: [], relatorios: [], assistencia: [], meses: {},
+  ui: { tab: "dashboard", mesRef: null, filtro: "", grupo: "", tipo: "", s21Pub: null, s21Ano: null, pionAno: null, cadastroId: null, cmp: null }
+};
+let relIndex = new Map();
+const relKey = (pubId, mes) => `${pubId}|${mes}`;
+const rel = (pubId, mes) => relIndex.get(relKey(pubId, mes));
+const pubById = id => S.publicadores.find(p => p.id === id);
+const reindex = () => { relIndex = new Map(S.relatorios.map(r => [relKey(r.pubId, r.mes), r])); };
+
+const isPR = p => bool(p.pr), isPE = p => bool(p.pe), isMC = p => bool(p.mc);
+const temHoras = p => isPR(p) || isPE(p) || isMC(p);
+/* Mudou-se de congregação: sai de todas as listas e contagens; histórico e S-21 continuam disponíveis */
+const transf = p => !!(p && p.transferido);
+const membros = () => S.publicadores.filter(p => !transf(p));
+/* Tipo por mês: o relatório diz onde foi lançado (fonte "PR" = aba PioneirosRegulares).
+   Assim quem deixou de ser pioneiro continua como pioneiro nos meses em que era. */
+const relEhPR = r => r.fonte ? r.fonte === "PR" : temHoras(pubById(r.pubId) || {});
+const prNoMes = (p, mes) => { const r = rel(p.id, mes); return r ? relEhPR(r) : temHoras(p); };
+const foiPRNoAno = (p, as) => mesesAnoServico(as).some(m => { const r = rel(p.id, m); return r && relEhPR(r); });
+const tipoPub = p => isPE(p) ? "Pioneiro especial" : isMC(p) ? "Missionário em campo" : isPR(p) ? "Pioneiro regular" : "Publicador";
+/* Situação ativo/inativo: usa a coluna Ativo do Cadastro (calculada pelo sistema atual); sem ela, calcula pelos últimos 6 meses */
+const ativo = (p, mes) => { if (transf(p)) return false; if (p.ativo !== undefined) return bool(p.ativo); for (let i = 0; i < 6; i++) { const r = rel(p.id, addMes(mes, -i)); if (r && bool(r.participou)) return true; } return false; };
+const gruposLista = () => [...new Set(S.publicadores.map(p => p.grupo).filter(Boolean))].sort();
+const ordenados = () => [...S.publicadores].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+/* ---------- Normalização (formato interno do site) ---------- */
+const s10 = v => String(v || "").slice(0, 10), s7 = v => String(v || "").slice(0, 7);
+/* A aba Assistencia não tem coluna de tipo: sábado/domingo = fim de semana; demais dias = meio de semana */
+const tipoReuniao = data => { const [y, m, d] = s10(data).split("-").map(Number); const w = new Date(y, m - 1, d).getDay(); return (w === 0 || w === 6) ? "fim" : "meio"; };
+
+function normalizarInterno(raw) {
+  if (raw.usuarios) S.usuarios = raw.usuarios;
+  S.publicadores = (raw.publicadores || []).filter(p => p.id).map(p => ({ ...p,
+    nascimento: s10(p.nascimento), batismo: s10(p.batismo),
+    anciao: bool(p.anciao), servo: bool(p.servo), pr: bool(p.pr), pe: bool(p.pe), mc: bool(p.mc) }));
+  S.relatorios = (raw.relatorios || []).filter(r => r.pubId).map(r => ({ ...r, mes: s7(r.mes),
+    participou: bool(r.participou), auxiliar: bool(r.auxiliar), estudos: num(r.estudos), horas: num(r.horas), credito: num(r.credito) }));
+  S.assistencia = (raw.assistencia || []).filter(a => a.data).map(a => ({ ...a, data: s10(a.data), total: num(a.total), tipo: tipoReuniao(a.data) }));
+  S.meses = Object.fromEntries((raw.meses || []).map(m => [s7(m.mes), m.status]));
+  reindex();
+}
+
+/* ---------- Adaptador: abas da planilha → formato interno ----------
+   Publicadores        → Status (Sim | Não | Pion. Aux.) + EB
+   PioneirosAuxiliares → Horas/CreditoHoras de quem está "Pion. Aux." no mês
+   PioneirosRegulares  → Horas, CreditoHoras e EB dos pioneiros regulares   */
+function adaptarPlanilha(T) {
+  const publicadores = (T.Cadastro || []).filter(r => r.Id && r.Nome).map(r => {
+    const tipo = String(r.Tipo || ""), cargo = String(r.Cargo || "");
+    return {
+      id: String(r.Id), nome: String(r.Nome).trim(), grupo: r.Grupo || "",
+      ativo: String(r.Ativo ?? "").trim() === "" ? true : bool(r.Ativo),
+      // Transferido: coluna própria do site novo; "Mudou-se" no motivo cobre o caso de a coluna se perder
+      pioneiroDesde: s7(r.PioneiroDesde),
+      transferido: s7(r.Transferido) || (/^mudou/i.test(String(r.MotivoInativo || "")) ? (s7(r.InativoDesde) || "sim") : ""),
+      motivoInativo: r.MotivoInativo || "", inativoDesde: s7(r.InativoDesde),
+      nascimento: s10(r.DataNascimento), batismo: s10(r.DataBatismo),
+      sexo: /^f/i.test(r.Sexo || "") ? "F" : /^m/i.test(r.Sexo || "") ? "M" : "",
+      esperanca: /ungid/i.test(r.Ovelhas || "") ? "U" : /outras/i.test(r.Ovelhas || "") ? "OO" : "",
+      anciao: /anci/i.test(cargo), servo: /servo/i.test(cargo),
+      pr: /regular/i.test(tipo), pe: /especial/i.test(tipo), mc: /mission/i.test(tipo),
+      telefone: r.TelefonePublicador || "",
+      emergNome: r.ContatoEmergenciaNome || "", emergTelefone: r.ContatoEmergenciaTelefone || "",
+      emergParentesco: r.ContatoEmergenciaParentesco || "", emergObs: r.ContatoEmergenciaObs || ""
+    };
+  });
+
+  const mapa = new Map();
+  const k = (id, mes) => `${id}|${mes}`;
+  (T.Publicadores || []).forEach(r => {
+    const st = String(r.Status || "").trim();
+    if (!r.CadastroId || !st) return;                       // linha sem Status = relatório não entregue
+    const aux = /aux/i.test(st);
+    mapa.set(k(r.CadastroId, s7(r.Mes)), { id: r.Id, pubId: String(r.CadastroId), mes: s7(r.Mes), fonte: "PUB",
+      participou: aux || /^sim/i.test(st), auxiliar: aux, estudos: num(r.EB), horas: 0, credito: 0, obs: r.Observacoes || "", lancadoPor: r.LancadoPor || "" });
+  });
+  (T.PioneirosAuxiliares || []).forEach(r => {
+    const x = mapa.get(k(r.CadastroId, s7(r.Mes)));
+    if (!x || !x.auxiliar) return;                           // linha sem "Pion. Aux." correspondente é ignorada
+    x.horas = num(r.Horas); x.credito = num(r.CreditoHoras);
+    if (!x.estudos) x.estudos = num(r.EB);
+    if (!x.obs) x.obs = r.Observacoes || "";
+  });
+  (T.PioneirosRegulares || []).forEach(r => {
+    if (!r.CadastroId) return;
+    // Linha totalmente em branco = relatório ainda não entregue. "0" = mês fechado sem relatório (conta como irregular).
+    if ([r.Horas, r.CreditoHoras, r.EB].every(v => String(v ?? "").trim() === "")) return;
+    const h = num(r.Horas), c = num(r.CreditoHoras), eb = num(r.EB);
+    mapa.set(k(r.CadastroId, s7(r.Mes)), { id: r.Id, pubId: String(r.CadastroId), mes: s7(r.Mes), fonte: "PR", participou: h + c > 0 || eb > 0, auxiliar: false,
+      estudos: eb, horas: h, credito: c, obs: r.Observacoes || "", lancadoPor: r.LancadoPor || "" });
+  });
+
+  return {
+    publicadores,
+    relatorios: [...mapa.values()],
+    assistencia: (T.Assistencia || []).map(r => ({ id: r.Id, data: s10(r.Data), total: num(r.Total) })),
+    meses: (T.Meses || []).filter(r => r.Mes).map(r => ({ mes: s7(r.Mes), status: bool(r.Fechado) ? "fechado" : "aberto" }))
+  };
+}
+
+async function carregarDados() {
+  if (MODO_DEMO) {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(LS_KEY)); } catch (e) { raw = null; }
+    normalizarInterno(raw && raw.publicadores ? raw : gerarMock());
+    return;
+  }
+  // ====== CARGA INICIAL: um GET traz tudo o que o perfil pode ver ======
+  const T = await apiGetTudo();
+  USUARIO = T.usuario || USUARIO;
+  S.usuarios = T.Usuarios || [];
+  normalizarInterno(adaptarPlanilha(T));
+}
+
+function salvarLocal() {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify({
+      publicadores: S.publicadores, relatorios: S.relatorios, assistencia: S.assistencia, usuarios: S.usuarios,
+      meses: Object.entries(S.meses).map(([mes, status]) => ({ mes, status }))
+    }));
+  } catch (e) { /* armazenamento indisponível: segue só em memória */ }
+}
+
+function restaurarDemo() {
+  try { localStorage.removeItem(LS_KEY); } catch (e) {}
+  normalizarInterno(gerarMock()); render(); toast("Dados de exemplo restaurados.");
+}
+
+/* ---------- Gravação (formato interno → colunas da planilha) ---------- */
+function podeEditar() {
+  if (SOMENTE_LEITURA) { toast("Modo somente leitura: a gravação na planilha ainda está desligada.", "aviso"); return false; }
+  return true;
+}
+
+async function sync(ops) {
+  setSync("salvando");
+  try { await apiPost({ ops }); setSync("ok"); return true; }
+  catch (e) { console.error(e); setSync("erro"); toast("Falha ao gravar na planilha. Recarregue a página e confira os dados.", "erro", 7000); return false; }
+}
+const agora = () => new Date().toISOString();
+const vz = n => num(n) || "";                                // zero vira célula vazia, como na planilha
+
+async function upsertPublicador(p, novo = false) {
+  if (novo) p.ativo = true;
+  const i = S.publicadores.findIndex(x => x.id === p.id);
+  i >= 0 ? (S.publicadores[i] = p) : S.publicadores.push(p);
+  const data = {
+    Id: p.id, Nome: p.nome,
+    Tipo: isPE(p) ? "PioneiroEspecial" : isMC(p) ? "MissionarioCampo" : isPR(p) ? "PioneiroRegular" : "Publicador",
+    Grupo: p.grupo || "", DataNascimento: p.nascimento || "", DataBatismo: p.batismo || "",
+    Sexo: p.sexo === "F" ? "Feminino" : p.sexo === "M" ? "Masculino" : "",
+    Ovelhas: p.esperanca === "U" ? "Ungido" : p.esperanca === "OO" ? "Outras ovelhas" : "",
+    Cargo: bool(p.anciao) ? "Ancião" : bool(p.servo) ? "Servo ministerial" : "",
+    TelefonePublicador: p.telefone || "",
+    ContatoEmergenciaNome: p.emergNome || "", ContatoEmergenciaTelefone: p.emergTelefone || "",
+    ContatoEmergenciaParentesco: p.emergParentesco || "", ContatoEmergenciaObs: p.emergObs || "",
+    PioneiroDesde: temHoras(p) ? (p.pioneiroDesde || "") : "",
+    AtualizadoEm: agora()
+  };
+  // Ativo / IrregularStreak / MotivoInativo / InativoDesde continuam sob controle do sistema atual
+  if (novo) Object.assign(data, { Ativo: "true", IrregularStreak: "0", MotivoInativo: "", InativoDesde: "", CriadoEm: agora() });
+  return sync([{ sheet: "Cadastro", action: "upsert", keys: ["Id"], data }]);
+}
+
+async function upsertRelatorio(r) {
+  const i = S.relatorios.findIndex(x => x.pubId === r.pubId && x.mes === r.mes);
+  i >= 0 ? (S.relatorios[i] = r) : S.relatorios.push(r);
+  relIndex.set(relKey(r.pubId, r.mes), r);
+  const p = pubById(r.pubId);
+  if (!r.fonte) r.fonte = p && temHoras(p) ? "PR" : "PUB";
+  r.lancadoPor = USUARIO ? USUARIO.nome : "";   // mês novo: segue a designação atual; mês existente: mantém a aba de origem
+  const keys = ["Mes", "CadastroId"];
+  const base = { Mes: r.mes, CadastroId: r.pubId };
+  let ops;
+  if (r.fonte === "PR") {
+    ops = [{ sheet: "PioneirosRegulares", action: "upsert", keys,
+      data: { ...base, Horas: String(num(r.horas)), CreditoHoras: vz(r.credito), EB: vz(r.estudos), Observacoes: r.obs || "" } }];
+  } else {
+    const status = !bool(r.participou) ? "Não" : bool(r.auxiliar) ? "Pion. Aux." : "Sim";
+    ops = [{ sheet: "Publicadores", action: "upsert", keys, data: { ...base, Status: status, EB: vz(r.estudos), Observacoes: r.obs || "" } }];
+    // Mantém PioneirosAuxiliares coerente: cria/atualiza só quando é Pion. Aux.; senão remove a linha do mês
+    ops.push(bool(r.auxiliar)
+      ? { sheet: "PioneirosAuxiliares", action: "upsert", keys, data: { ...base, Horas: vz(r.horas), EB: vz(r.estudos) } }
+      : { sheet: "PioneirosAuxiliares", action: "delete", keys, data: base });
+  }
+  return sync(ops);
+}
+
+
+/* ---------- Mudou-se / exclusão de cadastro ---------- */
+async function gravarCadastro(p, campos, extras = []) {
+  Object.assign(p, campos.local || {});
+  return sync([{ sheet: "Cadastro", action: "upsert", keys: ["Id"], data: { Id: p.id, ...campos.planilha, AtualizadoEm: agora() } }, ...extras]);
+}
+const evento = (p, tipo, motivo, mes) => ({ sheet: "HistoricoEventos", action: "upsert", keys: ["Id"],
+  data: { Id: uid(), CadastroId: p.id, Nome: p.nome, Tipo: tipo, Motivo: motivo, Mes: mes, Timestamp: agora() } });
+
+function modalMudouSe(id) {
+  if (!podeEditar()) return;
+  const p = pubById(id);
+  openModal({
+    title: "Mudou-se de congregação", submitLabel: "Confirmar mudança", submitClass: "btn-pri",
+    body: `
+      <div class="flex items-center gap-3 rounded-lg bg-slate-50 p-3">${avatar(p.nome)}<div><p class="font-semibold text-slate-900">${esc(p.nome)}</p><p class="text-xs text-slate-500">${tipoPub(p)}${p.grupo ? " · " + esc(p.grupo) : ""}</p></div></div>
+      <div><label class="lbl">Último mês nesta congregação</label><input type="month" name="mes" class="inp" value="${S.ui.mesRef}" required></div>
+      <label class="chk-card"><input type="checkbox" name="pdf" class="w-4 h-4 accent-indigo-600" checked><span class="text-sm font-medium text-slate-700">Baixar agora a ficha S-21 do ano de serviço (para enviar à nova congregação)</span></label>
+      <p class="text-xs text-slate-500">A pessoa sai das listas, pendências e contagens — inclusive da contagem de inativos. Os relatórios já lançados continuam nos totais dos meses passados, e a ficha S-21 continua disponível na aba S-21 (grupo "Mudaram-se").</p>`,
+    onSubmit: async fd => {
+      const mes = fd.get("mes");
+      if (fd.has("pdf")) { S.ui.s21Pub = p.id; await gerarPDFS21(p.id, anoServico(mes)); }
+      const ok = await gravarCadastro(p,
+        { local: { transferido: mes, ativo: false, motivoInativo: "Mudou-se", inativoDesde: mes },
+          planilha: { Transferido: mes, Ativo: "false", MotivoInativo: "Mudou-se", InativoDesde: mes } },
+        [evento(p, "Transferido", "Mudou-se", mes)]);
+      if (ok) toast(`${esc(p.nome)} marcado(a) como transferido(a).`);
+      render();
+    }
+  });
+}
+
+function desfazerMudanca(id) {
+  if (!podeEditar()) return;
+  const p = pubById(id);
+  openModal({
+    title: "Desfazer mudança?", submitLabel: "Desfazer",
+    body: `<p class="text-sm text-slate-600"><b>${esc(p.nome)}</b> volta para as listas da congregação como ativo(a).</p>`,
+    onSubmit: async () => {
+      await gravarCadastro(p,
+        { local: { transferido: "", ativo: true, motivoInativo: "", inativoDesde: "" },
+          planilha: { Transferido: "", Ativo: "true", MotivoInativo: "", InativoDesde: "", IrregularStreak: "0" } },
+        [evento(p, "Reativado", "Mudança desfeita", S.ui.mesRef)]);
+      toast("Mudança desfeita."); render();
+    }
+  });
+}
+
+/* Exclusão definitiva: só para cadastro feito por engano (sem nenhum relatório) */
+const temRelatorios = id => S.relatorios.some(r => r.pubId === id);
+function excluirCadastro(id) {
+  if (!podeEditar()) return;
+  const p = pubById(id);
+  if (temRelatorios(id)) { toast("Este cadastro tem relatórios. Use \"Mudou-se\" para tirá-lo da congregação.", "aviso", 6000); return; }
+  openModal({
+    title: "Excluir cadastro?", submitLabel: "Excluir definitivamente", submitClass: "btn-pri !bg-rose-600 hover:!bg-rose-700",
+    body: `<p class="text-sm text-slate-600">O cadastro de <b>${esc(p.nome)}</b> será apagado da planilha. Use isto só para cadastros feitos por engano — não dá para desfazer.</p>`,
+    onSubmit: async () => {
+      S.publicadores = S.publicadores.filter(x => x.id !== id);
+      await sync([{ sheet: "Cadastro", action: "delete", keys: ["Id"], data: { Id: id } }]);
+      S.ui.cadastroId = null; toast("Cadastro excluído."); render();
+    }
+  });
+}
+
+async function upsertAssistencia(a) {
+  a.tipo = tipoReuniao(a.data);
+  const i = S.assistencia.findIndex(x => x.id === a.id);
+  i >= 0 ? (S.assistencia[i] = a) : S.assistencia.push(a);
+  return sync([{ sheet: "Assistencia", action: "upsert", keys: ["Id"], data: { Id: a.id, Mes: a.data.slice(0, 7), Data: a.data, Total: a.total } }]);
+}
+async function excluirAssistencia(id) {
+  if (!podeEditar()) return;
+  const a = S.assistencia.find(x => x.id === id);
+  if (a && mesFechado(a.data.slice(0, 7))) { toast("Esse mês está fechado.", "aviso"); return; }
+  S.assistencia = S.assistencia.filter(a => a.id !== id);
+  await sync([{ sheet: "Assistencia", action: "delete", keys: ["Id"], data: { Id: id } }]);
+  render();
+}
+async function setStatusMes(mes, status) {
+  S.meses[mes] = status;
+  return sync([{ sheet: "Meses", action: "upsert", keys: ["Mes"], data: { Mes: mes, Fechado: status === "fechado" ? "true" : "false" } }]);
+}
+/* Mês ausente da aba Meses: anterior ao primeiro mês registrado = fechado; depois disso = aberto */
+const mesFechado = mes => {
+  if (S.meses[mes]) return S.meses[mes] === "fechado";
+  const ks = Object.keys(S.meses).sort();
+  return ks.length > 0 && mes < ks[0];
+};
+/* Crédito: só pioneiro regular; horas + crédito ≤ 55; crédito exige horas. Só horas: sem limite. */
+function erroCredito(horas, credito) {
+  if (num(credito) > 0 && num(horas) <= 0) return "Crédito só pode ser lançado junto com as horas.";
+  if (num(credito) > 0 && num(horas) + num(credito) > LIMITE_CREDITO) return `Horas + crédito não podem passar de ${LIMITE_CREDITO}.`;
+  return "";
+}
+
+/* Pioneiro desde: campo do Cadastro; sem ele, sugere o início da sequência atual de meses como pioneiro */
+function sugestaoDesde(p) {
+  const prMeses = S.relatorios.filter(r => r.pubId === p.id && relEhPR(r)).map(r => r.mes).sort();
+  if (!prMeses.length) return "";
+  const primeiroDado = S.relatorios.map(r => r.mes).sort()[0];
+  let m = prMeses[prMeses.length - 1];
+  while (m > primeiroDado) { const ant = rel(p.id, addMes(m, -1)); if (ant && !relEhPR(ant)) break; m = addMes(m, -1); }
+  while (!(rel(p.id, m) && relEhPR(rel(p.id, m)))) m = addMes(m, 1);
+  return m;
+}
+const desdePioneiro = p => p.pioneiroDesde || sugestaoDesde(p);
+
+const novoRel = (pubId, mes) => ({ id: `R-${pubId}-${mes}`, pubId, mes, participou: false, estudos: 0, auxiliar: false, horas: 0, credito: 0, obs: "" });
+
+function mediaAss(mes, tipo) {
+  const l = S.assistencia.filter(a => a.data.startsWith(mes) && a.tipo === tipo);
+  return l.length ? Math.round(l.reduce((s, a) => s + num(a.total), 0) / l.length) : 0;
+}
+
+/* =====================================================================
+   5. COMPONENTES DE UI
+   ===================================================================== */
+const COR = {
+  green: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
+  red: "bg-rose-50 text-rose-700 ring-rose-600/20",
+  amber: "bg-amber-50 text-amber-700 ring-amber-600/25",
+  indigo: "bg-indigo-50 text-indigo-700 ring-indigo-600/20",
+  slate: "bg-slate-100 text-slate-600 ring-slate-500/20",
+  violet: "bg-violet-50 text-violet-700 ring-violet-600/20"
+};
+const badge = (t, c = "slate") => `<span class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${COR[c]}">${t}</span>`;
+
+function statusBadge(p, mes) {
+  const r = rel(p.id, mes);
+  if (!r) return badge("Pendente", "slate");
+  if (!bool(r.participou)) return badge("Não", "red");
+  if (bool(r.auxiliar)) return badge("Pion. Aux.", "amber");
+  return badge("Sim", "green");
+}
+function tipoBadge(p) {
+  if (isPE(p)) return badge("Pion. Especial", "violet");
+  if (isMC(p)) return badge("Missionário", "violet");
+  if (isPR(p)) return badge("Pion. Regular", "indigo");
+  return `<span class="text-xs text-slate-500">Publicador</span>`;
+}
+const avatar = nome => {
+  const ini = nome.split(" ").filter(Boolean).map(s => s[0]).slice(0, 2).join("").toUpperCase();
+  return `<div class="w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-indigo-100 to-slate-100 text-indigo-700 grid place-items-center text-xs font-bold">${ini}</div>`;
+};
+
+function toast(msg, tipo = "ok", ms = 3200) {
+  const cfg = { ok: ["check-circle-2", "text-emerald-600"], erro: ["alert-circle", "text-rose-600"], aviso: ["alert-triangle", "text-amber-600"], info: ["loader-2", "text-indigo-600 animate-spin"] }[tipo];
+  const el = document.createElement("div");
+  el.className = "pointer-events-auto card px-4 py-3 flex items-start gap-3 text-sm fade-in shadow-lg";
+  el.innerHTML = `<i data-lucide="${cfg[0]}" class="w-5 h-5 shrink-0 ${cfg[1]}"></i><p class="flex-1 text-slate-700" data-msg>${msg}</p>`;
+  $("#toast-root").appendChild(el); icons();
+  if (ms) setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity .3s"; setTimeout(() => el.remove(), 300); }, ms);
+  return el;
+}
+
+function setSync(st) {
+  const el = $("#sync-status"); if (!el) return;
+  const map = {
+    ok: MODO_DEMO ? ["hard-drive", "text-amber-500", "Modo demonstração · dados locais"] : SOMENTE_LEITURA ? ["eye", "text-sky-500", "Planilha conectada · somente leitura"] : ["cloud", "text-emerald-500", "Sincronizado com a planilha"],
+    salvando: ["refresh-cw", "text-indigo-500 animate-spin", "Salvando…"],
+    erro: ["cloud-off", "text-rose-500", "Erro de sincronização"]
+  }[st];
+  el.innerHTML = `<i data-lucide="${map[0]}" class="w-4 h-4 ${map[1]}"></i><span>${map[2]}</span>`;
+  icons();
+}
+
+function openModal({ title, body, submitLabel = "Salvar", submitClass = "btn-pri", onSubmit, size = "sm:max-w-lg" }) {
+  const root = $("#modal-root");
+  root.innerHTML = `
+  <div class="fixed inset-0 z-40 flex items-end sm:items-center justify-center sm:p-4">
+    <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]" data-close></div>
+    <form id="modal-form" class="relative w-full ${size} bg-white rounded-t-2xl sm:rounded-xl shadow-2xl max-h-[92vh] flex flex-col modal-in">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <h3 class="font-semibold text-slate-900">${title}</h3>
+        <button type="button" data-close class="btn-icon -mr-2" aria-label="Fechar"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="px-5 py-5 overflow-y-auto space-y-4">${body}</div>
+      <div class="px-5 py-4 border-t border-slate-100 flex justify-end gap-2" style="padding-bottom:max(1rem,env(safe-area-inset-bottom))">
+        <button type="button" data-close class="btn-sec">Cancelar</button>
+        <button type="submit" class="${submitClass}">${submitLabel}</button>
+      </div>
+    </form>
+  </div>`;
+  root.querySelectorAll("[data-close]").forEach(b => b.onclick = closeModal);
+  $("#modal-form").onsubmit = async e => {
+    e.preventDefault();
+    const ok = await onSubmit(new FormData(e.target), e.target);
+    if (ok !== false) closeModal();
+  };
+  icons();
+  setTimeout(() => root.querySelector("input:not([type=checkbox]):not([type=radio]),select")?.focus(), 60);
+}
+function closeModal() { $("#modal-root").innerHTML = ""; }
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+const kpi = (icon, cor, label, valor, sub) => `
+  <div class="card p-4 md:p-5">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <p class="text-xs font-medium text-slate-500">${label}</p>
+        <p class="mt-1 text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums">${valor}</p>
+      </div>
+      <div class="w-10 h-10 rounded-xl grid place-items-center ${cor}"><i data-lucide="${icon}" class="w-5 h-5"></i></div>
+    </div>
+    <p class="mt-2 text-xs text-slate-500 truncate">${sub}</p>
+  </div>`;
+
+/* =====================================================================
+   6. VIEWS (abas)
+   ===================================================================== */
+
+/* ---------- 6.1 PAINEL / DASHBOARD ---------- */
+function viewDashboard() {
+  const mes = S.ui.mesRef, as = anoServico(mes);
+  const ativos = membros().filter(p => ativo(p, mes));
+  const prs = ativos.filter(isPR).length;
+  const recebidos = ativos.filter(p => rel(p.id, mes));
+  const aux = S.publicadores.filter(p => bool(rel(p.id, mes)?.auxiliar)).length;
+  const pend = ativos.filter(p => !rel(p.id, mes));
+  const fim = mediaAss(mes, "fim"), meio = mediaAss(mes, "meio");
+  const fechado = mesFechado(mes);
+  const pctRec = ativos.length ? Math.round(recebidos.length / ativos.length * 100) : 0;
+  const estudos = S.relatorios.filter(r => r.mes === mes).reduce((s, r) => s + num(r.estudos), 0);
+
+  const mesesAS = mesesAnoServico(as);
+  const horasMes = mesesAS.map(m => S.relatorios.filter(r => r.mes === m && bool(r.participou)).reduce((s, r) => s + num(r.horas), 0));
+  const assMes = mesesAS.map(m => mediaAss(m, "fim"));
+  const maxH = Math.max(1, ...horasMes), maxA = Math.max(1, ...assMes);
+  const barras = (vals, max, cor, corAtiva) => mesesAS.map((m, i) => `
+    <div class="flex-1 flex flex-col items-center gap-1.5 min-w-0" title="${nomeMes(m)}: ${vals[i]}">
+      <span class="text-[10px] font-semibold text-slate-500 tabular-nums">${vals[i] || ""}</span>
+      <div class="w-full h-28 flex items-end"><div class="w-full rounded-t-md ${m === mes ? corAtiva : cor} transition-all" style="height:${Math.max(vals[i] ? 4 : 0, vals[i] / max * 100)}%"></div></div>
+      <span class="text-[10px] ${m === mes ? "font-bold text-slate-900" : "text-slate-400"}">${abrevMes(m)[0]}</span>
+    </div>`).join("");
+
+  const assLista = S.assistencia.filter(a => a.data.startsWith(mes)).sort((a, b) => a.data.localeCompare(b.data));
+
+  $("#view").innerHTML = `
+  <div class="space-y-5 fade-in">
+    <!-- Alerta de mês aberto/fechado -->
+    <div class="rounded-xl p-4 md:p-5 flex flex-col sm:flex-row sm:items-center gap-4 ring-1 ring-inset ${fechado ? "bg-emerald-50 ring-emerald-200" : "bg-amber-50 ring-amber-200"}">
+      <div class="w-11 h-11 rounded-xl grid place-items-center shrink-0 ${fechado ? "bg-emerald-600 text-white" : "bg-amber-500 text-white"}">
+        <i data-lucide="${fechado ? "lock" : "lock-open"}" class="w-5 h-5"></i>
+      </div>
+      <div class="flex-1">
+        <p class="font-semibold ${fechado ? "text-emerald-900" : "text-amber-900"}">${nomeMes(mes)} — Mês ${fechado ? "Fechado" : "Aberto"}</p>
+        <p class="text-sm ${fechado ? "text-emerald-700" : "text-amber-800"}">${fechado ? "Relatórios consolidados. Edições estão bloqueadas." : `${pend.length} relatório(s) pendente(s) de ${ativos.length} publicadores ativos.`}</p>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2">
+        <button class="btn-sec" onclick="exportarMesPDF()"><i data-lucide="file-down" class="w-4 h-4"></i>Exportar mês (PDF)</button>
+        <button class="${fechado ? "btn-sec" : "btn-ok"}" onclick="alternarMes()"><i data-lucide="${fechado ? "unlock" : "check-check"}" class="w-4 h-4"></i>${fechado ? "Reabrir mês" : "Fechar mês"}</button>
+      </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+      ${kpi("user-check", "bg-indigo-50 text-indigo-600", "Publicadores ativos", ativos.length, `${membros().length - ativos.length} inativo(s) · ${estudos} estudos bíblicos`)}
+      ${kpi("flame", "bg-emerald-50 text-emerald-600", "Pioneiros regulares", prs, "Meta anual de 600 horas")}
+      ${kpi("zap", "bg-amber-50 text-amber-600", "Pioneiros auxiliares", aux, `No mês de ${MESES[parseYm(mes).m - 1].toLowerCase()}`)}
+      ${kpi("users", "bg-sky-50 text-sky-600", "Média de assistência", fim || "—", `Fim de semana · meio de semana: ${meio || "—"}`)}
+    </div>
+
+    <div class="grid lg:grid-cols-3 gap-4 md:gap-5">
+      <!-- Recebimento -->
+      <section class="card p-5 lg:col-span-1">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-slate-900">Relatórios recebidos</h2>
+          <span class="text-sm font-bold text-indigo-600 tabular-nums">${pctRec}%</span>
+        </div>
+        <div class="mt-3 h-2.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-indigo-600" style="width:${pctRec}%"></div></div>
+        <p class="mt-2 text-xs text-slate-500">${recebidos.length} de ${ativos.length} publicadores ativos</p>
+        <div class="mt-4 border-t border-slate-100 pt-3">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Pendentes</p>
+          ${pend.length ? `<ul class="space-y-1.5 max-h-56 overflow-y-auto scroll-thin">${pend.map(p => `
+            <li class="flex items-center justify-between gap-2 text-sm">
+              <span class="truncate text-slate-700">${esc(p.nome)}</span>
+              <button class="text-xs font-semibold text-indigo-600 hover:text-indigo-800" onclick="abrirRelatorio('${p.id}')">Lançar</button>
+            </li>`).join("")}</ul>`
+            : `<p class="text-sm text-emerald-700 flex items-center gap-2"><i data-lucide="party-popper" class="w-4 h-4"></i>Todos os relatórios foram recebidos.</p>`}
+        </div>
+        ${(() => { const irr = irregularesDoMes(mes); return irr.length ? `
+        <div class="mt-4 border-t border-slate-100 pt-3">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Irregulares (não participaram)</p>
+          <ul class="space-y-1.5">${irr.map(p => `<li class="flex items-center justify-between gap-2 text-sm"><span class="truncate text-slate-700">${esc(p.nome)}</span>${prNoMes(p, mes) ? badge("Pion. Regular · 0h", "red") : badge("Não", "red")}</li>`).join("")}</ul>
+        </div>` : ""; })()}
+      </section>
+
+      <!-- Gráficos -->
+      <section class="card p-5 lg:col-span-2">
+        <div class="flex items-center justify-between mb-1">
+          <h2 class="font-semibold text-slate-900">Ano de serviço ${as}</h2>
+          <span class="text-xs text-slate-400">set/${as - 1} – ago/${as}</span>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-6 mt-3">
+          <div><p class="text-xs font-medium text-slate-500 mb-2">Horas relatadas (pioneiros e auxiliares)</p><div class="flex gap-1">${barras(horasMes, maxH, "bg-indigo-200", "bg-indigo-600")}</div></div>
+          <div><p class="text-xs font-medium text-slate-500 mb-2">Média de assistência — fim de semana</p><div class="flex gap-1">${barras(assMes, maxA, "bg-emerald-200", "bg-emerald-600")}</div></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Assistência -->
+    <section class="card overflow-hidden">
+      <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
+        <div><h2 class="font-semibold text-slate-900">Assistência às reuniões</h2><p class="text-xs text-slate-500">${nomeMes(mes)}</p></div>
+        <button class="btn-pri !py-2" onclick="modalAssistencia()"><i data-lucide="plus" class="w-4 h-4"></i><span class="hidden sm:inline">Registrar</span></button>
+      </div>
+      ${assLista.length ? `<div class="overflow-x-auto scroll-thin"><table class="w-full min-w-[480px] divide-y divide-slate-100">
+        <thead><tr><th class="th">Data</th><th class="th">Reunião</th><th class="th text-right">Assistência</th><th class="th w-12"></th></tr></thead>
+        <tbody class="divide-y divide-slate-100">${assLista.map(a => `
+          <tr class="hover:bg-slate-50/60"><td class="td tabular-nums">${fmtData(a.data)}</td>
+          <td class="td">${a.tipo === "fim" ? badge("Fim de semana", "indigo") : badge("Meio de semana", "green")}</td>
+          <td class="td text-right font-semibold tabular-nums">${a.total}</td>
+          <td class="td text-right"><button class="btn-icon" title="Excluir" onclick="excluirAssistencia('${a.id}')"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td></tr>`).join("")}
+        </tbody></table></div>`
+        : `<p class="px-5 py-8 text-center text-sm text-slate-500">Nenhuma assistência registrada neste mês.</p>`}
+    </section>
+  </div>`;
+}
+
+function alternarMes() {
+  if (!podeEditar() || !ehAdmin()) return;
+  const mes = S.ui.mesRef;
+  if (mesFechado(mes)) { setStatusMes(mes, "aberto").then(() => { toast(`${nomeMes(mes)} reaberto.`); render(); }); return; }
+  const semPR = prSemRelatorio(mes);
+  const pend = membros().filter(p => ativo(p, mes) && !rel(p.id, mes) && !semPR.includes(p)).length;
+  openModal({
+    title: `Fechar ${nomeMes(mes)}?`, submitLabel: "Fechar mês", submitClass: "btn-ok",
+    body: `<p class="text-sm text-slate-600">Ao fechar o mês, os relatórios ficam bloqueados para edição (inclusive na ficha S-21 e para quem lança).</p>
+      ${semPR.length ? `<div class="rounded-lg bg-rose-50 ring-1 ring-rose-200 p-3 text-sm text-rose-800"><p class="font-semibold flex items-center gap-2"><i data-lucide="flame" class="w-4 h-4"></i>${semPR.length} pioneiro(s) regular(es) sem relatório</p>
+        <p class="mt-1">Vão receber tudo zero e entrar na lista de irregulares: ${semPR.map(p => esc(p.nome)).join(", ")}.</p></div>` : ""}
+      ${pend ? `<div class="rounded-lg bg-amber-50 ring-1 ring-amber-200 p-3 text-sm text-amber-800 flex gap-2"><i data-lucide="alert-triangle" class="w-4 h-4 mt-0.5 shrink-0"></i>Ainda há ${pend} relatório(s) de publicador pendente(s).</div>` : ""}`,
+    onSubmit: async () => { await fecharMes(mes); render(); }
+  });
+}
+
+/* Pioneiros regulares (atuais, ativos, que já eram pioneiros no mês) sem relatório no mês */
+function prSemRelatorio(mes) {
+  return membros().filter(p => temHoras(p) && ativo(p, mes) && !rel(p.id, mes) && (desdePioneiro(p) || "0000-00") <= mes);
+}
+
+async function fecharMes(mes) {
+  const zeros = prSemRelatorio(mes);
+  const ops = zeros.map(p => {
+    const r = { id: `R-${p.id}-${mes}`, pubId: p.id, mes, fonte: "PR", participou: false, auxiliar: false, estudos: 0, horas: 0, credito: 0, obs: "", lancadoPor: USUARIO ? USUARIO.nome : "" };
+    S.relatorios.push(r); relIndex.set(relKey(p.id, mes), r);
+    return { sheet: "PioneirosRegulares", action: "upsert", keys: ["Mes", "CadastroId"], data: { Mes: mes, CadastroId: p.id, Horas: "0", CreditoHoras: "", EB: "0", Observacoes: "" } };
+  });
+  S.meses[mes] = "fechado";
+  ops.push({ sheet: "Meses", action: "upsert", keys: ["Mes"], data: { Mes: mes, Fechado: "true" } });
+  if (await sync(ops)) toast(`${nomeMes(mes)} fechado${zeros.length ? ` · ${zeros.length} pioneiro(s) lançado(s) com zero` : ""}.`);
+}
+
+/* Quem não participou no mês (publicadores "Não" e pioneiros com zero) */
+const irregularesDoMes = mes => membros().filter(p => { const r = rel(p.id, mes); return r && !bool(r.participou); });
+
+function modalAssistencia() {
+  if (!podeEditar()) return;
+  const mes = S.ui.mesRef;
+  if (mesFechado(mes)) { toast(`${nomeMes(mes)} está fechado.`, "aviso"); return; }
+  const hoje = isoLocal(new Date());
+  const padrao = hoje.startsWith(mes) ? hoje : `${mes}-01`;
+  const rotulo = d => d ? (tipoReuniao(d) === "fim" ? "Reunião de fim de semana" : "Reunião de meio de semana") : "";
+  openModal({
+    title: "Registrar assistência",
+    body: `
+      <div><label class="lbl">Data da reunião</label><input type="date" name="data" id="ass-data" class="inp" value="${padrao}" required>
+        <p class="mt-1.5 text-xs text-slate-500" id="ass-tipo">${rotulo(padrao)}</p></div>
+      <div><label class="lbl">Assistência total</label><input type="number" min="0" inputmode="numeric" name="total" class="inp text-lg font-semibold" required placeholder="0"></div>`,
+    onSubmit: async fd => {
+      if (fd.get("data").slice(0, 7) !== mes) { toast(`Escolha uma data de ${nomeMes(mes)}.`, "erro"); return false; }
+      await upsertAssistencia({ id: uid(), data: fd.get("data"), total: num(fd.get("total")) });
+      toast("Assistência registrada."); render();
+    }
+  });
+  $("#ass-data").oninput = e => { $("#ass-tipo").textContent = rotulo(e.target.value); };
+}
+
+/* ---------- 6.2 PUBLICADORES ---------- */
+function viewPublicadores() {
+  const mes = S.ui.mesRef;
+  $("#view").innerHTML = `
+  <div class="space-y-4 fade-in">
+    <div class="flex flex-col lg:flex-row gap-3 lg:items-center lg:justify-between">
+      <div class="flex flex-col sm:flex-row gap-2 flex-1">
+        <div class="relative flex-1 lg:max-w-sm">
+          <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"></i>
+          <input id="f-busca" class="inp pl-9" placeholder="Buscar por nome…" value="${esc(S.ui.filtro)}">
+        </div>
+        <div class="grid grid-cols-2 sm:flex gap-2">
+          <select id="f-grupo" class="inp sm:!w-40"><option value="">Todos os grupos</option>${gruposLista().map(g => `<option ${S.ui.grupo === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
+          <select id="f-tipo" class="inp sm:!w-44">
+            <option value="">Todos os tipos</option>
+            <option value="pub" ${S.ui.tipo === "pub" ? "selected" : ""}>Publicadores</option>
+            <option value="pr" ${S.ui.tipo === "pr" ? "selected" : ""}>Pioneiros regulares</option>
+            <option value="aux" ${S.ui.tipo === "aux" ? "selected" : ""}>Pion. auxiliares no mês</option>
+            <option value="pend" ${S.ui.tipo === "pend" ? "selected" : ""}>Relatório pendente</option>
+            <option value="transf" ${S.ui.tipo === "transf" ? "selected" : ""}>Mudaram-se</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn-pri" onclick="modalNovoPublicador()"><i data-lucide="user-plus" class="w-4 h-4"></i>Novo publicador</button>
+    </div>
+
+    <section class="card overflow-hidden">
+      <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
+        <div><h2 class="font-semibold text-slate-900">Relatórios de ${nomeMes(mes)}</h2>
+        <p class="text-xs text-slate-500" id="pub-count"></p></div>
+        ${mesFechado(mes) ? badge('<i data-lucide="lock" class="w-3 h-3"></i> Mês fechado', "green") : badge('<i data-lucide="lock-open" class="w-3 h-3"></i> Mês aberto', "amber")}
+      </div>
+      <div class="overflow-x-auto scroll-thin">
+        <table class="w-full min-w-[780px] divide-y divide-slate-100">
+          <thead><tr>
+            <th class="th">Publicador</th><th class="th">Tipo</th><th class="th">Participou</th>
+            <th class="th text-center">Estudos</th><th class="th text-center">Horas</th><th class="th">Observações</th><th class="th text-right">Ações</th>
+          </tr></thead>
+          <tbody id="pub-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>`;
+  preencherPublicadores();
+  $("#f-busca").oninput = e => { S.ui.filtro = e.target.value; preencherPublicadores(); };
+  $("#f-grupo").onchange = e => { S.ui.grupo = e.target.value; preencherPublicadores(); };
+  $("#f-tipo").onchange = e => { S.ui.tipo = e.target.value; preencherPublicadores(); };
+}
+
+function preencherPublicadores() {
+  const mes = S.ui.mesRef;
+  const q = S.ui.filtro.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const lista = ordenados().filter(p => {
+    const r = rel(p.id, mes);
+    if ((S.ui.tipo === "transf") !== transf(p)) return false;
+    if (q && !p.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(q)) return false;
+    if (S.ui.grupo && p.grupo !== S.ui.grupo) return false;
+    if (S.ui.tipo === "pub" && prNoMes(p, mes)) return false;
+    if (S.ui.tipo === "pr" && !prNoMes(p, mes)) return false;
+    if (S.ui.tipo === "aux" && !bool(r?.auxiliar)) return false;
+    if (S.ui.tipo === "pend" && r) return false;
+    return true;
+  });
+  $("#pub-count").textContent = `${lista.length} registro(s)`;
+  $("#pub-tbody").innerHTML = lista.length ? lista.map(p => {
+    const r = rel(p.id, mes);
+    const inat = !ativo(p, mes);
+    return `<tr class="hover:bg-slate-50/70 transition-colors">
+      <td class="td"><div class="flex items-center gap-3">${avatar(p.nome)}<div class="min-w-0">
+        <p class="font-semibold text-slate-900 truncate">${esc(p.nome)}</p>
+        <p class="text-xs text-slate-500">${esc(p.grupo || "—")}${transf(p) ? ` · <span class="text-slate-500 font-medium">Mudou-se${/^\d{4}-\d{2}$/.test(p.transferido) ? " em " + nomeMes(p.transferido) : ""}</span>` : inat ? ` · <span class="text-rose-600 font-medium">Inativo</span>` : ""}</p></div></div></td>
+      <td class="td">${tipoBadge(p)}</td>
+      <td class="td">${statusBadge(p, mes)}${r?.lancadoPor ? `<p class="text-[10px] text-slate-400 mt-0.5">por ${esc(r.lancadoPor)}</p>` : ""}</td>
+      <td class="td text-center tabular-nums">${r ? num(r.estudos) : "—"}</td>
+      <td class="td text-center tabular-nums font-semibold">${r && (relEhPR(r) || bool(r.auxiliar)) ? num(r.horas) + (num(r.credito) ? `<span class="text-[10px] text-indigo-500 font-medium"> +${r.credito}c</span>` : "") : "—"}</td>
+      <td class="td text-xs text-slate-500 max-w-[200px] truncate">${esc(r?.obs || "")}</td>
+      <td class="td text-right"><div class="inline-flex gap-0.5">
+        <button class="btn-icon" title="Lançar relatório" onclick="abrirRelatorio('${p.id}')"><i data-lucide="file-pen-line" class="w-4 h-4"></i></button>
+        <button class="btn-icon" title="Ficha S-21" onclick="irS21('${p.id}')"><i data-lucide="file-text" class="w-4 h-4"></i></button>
+        <button class="btn-icon" title="Cadastro" onclick="irCadastro('${p.id}')"><i data-lucide="user-cog" class="w-4 h-4"></i></button>
+      </div></td></tr>`;
+  }).join("") : `<tr><td colspan="7" class="px-5 py-10 text-center text-sm text-slate-500">Nenhum publicador encontrado.</td></tr>`;
+  icons();
+}
+
+function abrirRelatorio(pubId, mes = S.ui.mesRef) {
+  if (!podeEditar()) return;
+  const p = pubById(pubId);
+  if (mesFechado(mes)) { toast(`${nomeMes(mes)} está fechado. Reabra o mês no Painel para editar.`, "aviso"); return; }
+  const r = rel(pubId, mes);
+  const novo = !r;
+  const x = r || { participou: true, estudos: 0, auxiliar: false, horas: 0, credito: 0, obs: "" };
+  const ehPR = prNoMes(p, mes);
+  openModal({
+    title: novo ? "Lançar relatório" : "Editar relatório",
+    body: `
+      <div class="flex items-center gap-3 rounded-lg bg-slate-50 p-3">${avatar(p.nome)}
+        <div><p class="font-semibold text-slate-900">${esc(p.nome)}</p><p class="text-xs text-slate-500">${nomeMes(mes)} · ${ehPR ? (temHoras(p) ? tipoPub(p) : "Pioneiro regular neste mês") : "Publicador"}</p></div></div>
+      <div class="grid sm:grid-cols-2 gap-3">
+        <label class="chk-card"><input type="checkbox" name="participou" class="w-4 h-4 accent-indigo-600" ${bool(x.participou) ? "checked" : ""}>
+          <span class="text-sm font-medium text-slate-700">Participou no ministério</span></label>
+        ${ehPR ? "" : `<label class="chk-card"><input type="checkbox" name="auxiliar" id="ck-aux" class="w-4 h-4 accent-amber-500" ${bool(x.auxiliar) ? "checked" : ""}>
+          <span class="text-sm font-medium text-slate-700">Pioneiro auxiliar</span></label>`}
+      </div>
+      <div class="grid ${ehPR ? "grid-cols-3" : "grid-cols-2"} gap-3">
+        <div><label class="lbl">Estudos bíblicos</label><input type="number" min="0" inputmode="numeric" name="estudos" class="inp" value="${num(x.estudos)}"></div>
+        <div id="wrap-horas" class="${ehPR || bool(x.auxiliar) ? "" : "opacity-40"}"><label class="lbl">Horas</label><input type="number" min="0" inputmode="numeric" name="horas" class="inp" value="${num(x.horas)}"></div>
+        ${ehPR ? `<div><label class="lbl">Crédito (h)</label><input type="number" min="0" inputmode="numeric" name="credito" class="inp" value="${num(x.credito)}"></div>` : ""}
+      </div>
+      <p class="text-[11px] text-slate-400 -mt-2">${ehPR ? `Horas + crédito: no máximo ${LIMITE_CREDITO}. Crédito só junto com horas (só horas não tem limite).` : "Horas: só para pioneiro auxiliar."}</p>
+      <div><label class="lbl">Observações</label><textarea name="obs" rows="2" class="inp">${esc(x.obs)}</textarea></div>`,
+    onSubmit: async fd => {
+      const credito = ehPR ? num(fd.get("credito")) : 0;
+      const erroC = ehPR ? erroCredito(fd.get("horas"), credito) : "";
+      if (erroC) { toast(erroC, "erro"); return false; }
+      const r2 = { id: r?.id || `R-${pubId}-${mes}`, pubId, mes, fonte: r?.fonte || (ehPR ? "PR" : "PUB"),
+        participou: fd.has("participou"), estudos: num(fd.get("estudos")), auxiliar: !ehPR && fd.has("auxiliar"),
+        horas: ehPR || fd.has("auxiliar") ? num(fd.get("horas")) : 0, credito, obs: fd.get("obs") || "" };
+      if (ehPR) r2.participou = r2.horas + r2.credito > 0 || r2.estudos > 0;
+      await upsertRelatorio(r2); toast("Relatório salvo."); render();
+    }
+  });
+  const ck = $("#ck-aux");
+  if (ck) ck.onchange = () => $("#wrap-horas").classList.toggle("opacity-40", !ck.checked);
+}
+
+function modalNovoPublicador() {
+  if (!podeEditar()) return;
+  openModal({
+    title: "Novo publicador",
+    body: `
+      <div><label class="lbl">Nome completo *</label><input name="nome" class="inp" required placeholder="Ex.: Maria da Silva"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="lbl">Sexo</label><select name="sexo" class="inp"><option value="M">Masculino</option><option value="F">Feminino</option></select></div>
+        <div><label class="lbl">Grupo</label><input name="grupo" class="inp" list="dl-grupos" placeholder="Grupo 1"><datalist id="dl-grupos">${gruposLista().map(g => `<option value="${esc(g)}">`).join("")}</datalist></div>
+        <div><label class="lbl">Data de nascimento</label><input type="date" name="nascimento" class="inp"></div>
+        <div><label class="lbl">Data de batismo</label><input type="date" name="batismo" class="inp"></div>
+      </div>
+      <div><label class="lbl">Designação</label><select name="tipo" class="inp">
+        <option value="">Publicador</option><option value="pr">Pioneiro regular</option><option value="pe">Pioneiro especial</option><option value="mc">Missionário em campo</option></select></div>
+      <p class="text-xs text-slate-500">Os demais dados (contatos e emergência) podem ser completados na aba Cadastro.</p>`,
+    onSubmit: async fd => {
+      const t = fd.get("tipo");
+      const p = { id: uid(), nome: fd.get("nome").trim(), sexo: fd.get("sexo"), grupo: fd.get("grupo") || "",
+        nascimento: fd.get("nascimento") || "", batismo: fd.get("batismo") || "", esperanca: "OO",
+        anciao: false, servo: false, pr: t === "pr", pe: t === "pe", mc: t === "mc",
+        telefone: "", email: "", endereco: "", emergNome: "", emergParentesco: "", emergTelefone: "" };
+      await upsertPublicador(p, true); toast(`${esc(p.nome)} cadastrado(a).`); render();
+    }
+  });
+}
+
+/* ---------- 6.3 ATIVIDADE DOS PIONEIROS (com exportação PDF fiel) ---------- */
+function viewPioneiros() {
+  if ((S.ui.pionVista || "cards") === "cards") return viewPioneirosCards();
+  const as = S.ui.pionAno || anoServico(S.ui.mesRef);
+  const meses = mesesAnoServico(as);
+  const hoje = mesAtual();
+  // Entra quem é pioneiro hoje (e não se mudou) ou quem teve meses como pioneiro neste ano de serviço
+  const prs = ordenados().filter(p => (temHoras(p) && !transf(p)) || foiPRNoAno(p, as));
+  const auxs = ordenados().filter(p => meses.some(m => bool(rel(p.id, m)?.auxiliar)));
+  const totMes = meses.map(() => 0);
+  let totalGeral = 0;
+
+  const celVazia = m => `<td class="px-1.5 py-2.5 text-center text-slate-300">${m > hoje ? "" : "—"}</td>`;
+  const linhasPR = prs.map(p => {
+    let tot = 0, cred = 0;
+    const cells = meses.map((m, i) => {
+      const r = rel(p.id, m);
+      if (!r) return celVazia(m);
+      if (!relEhPR(r)) return `<td class="px-1.5 py-2.5 text-center text-slate-300" title="Não era pioneiro regular neste mês">·</td>`;
+      const h = num(r.horas), c = num(r.credito);
+      tot += h; cred += c; totMes[i] += h;
+      const ok = h + c >= 50;
+      return `<td class="px-1.5 py-2.5 text-center"><span class="inline-flex flex-col items-center min-w-[34px] leading-tight rounded-md px-1.5 py-1 font-semibold tabular-nums ${ok ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}">${h}${c ? `<span class="text-[9px] font-semibold text-indigo-500">+${c}c</span>` : ""}</span></td>`;
+    }).join("");
+    totalGeral += tot;
+    const pct = Math.min(100, Math.round((tot + cred) / 600 * 100));
+    return `<tr class="hover:bg-slate-50/60">
+      <td class="px-3 py-2.5 whitespace-nowrap"><p class="font-semibold text-slate-900 text-sm">${esc(p.nome)}</p><p class="text-[11px] text-slate-500">${transf(p) ? "Mudou-se" : temHoras(p) ? tipoPub(p) : "Deixou de ser pioneiro"}</p></td>
+      ${cells}
+      <td class="px-2 py-2.5 text-center font-bold text-slate-900 tabular-nums">${tot}</td>
+      <td class="px-2 py-2.5 text-center text-indigo-600 font-semibold tabular-nums">${cred || "—"}</td>
+      <td class="px-3 py-2.5 min-w-[110px]"><div class="flex items-center gap-2"><div class="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full ${pct >= 100 ? "bg-emerald-500" : "bg-indigo-500"}" style="width:${pct}%"></div></div><span class="text-[11px] font-semibold text-slate-600 tabular-nums w-8 text-right">${pct}%</span></div></td>
+    </tr>`;
+  }).join("");
+
+  const linhasAux = auxs.map(p => {
+    let tot = 0, n = 0;
+    const cells = meses.map(m => {
+      const r = rel(p.id, m);
+      if (!r || !bool(r.auxiliar)) return `<td class="px-1.5 py-2.5 text-center text-slate-200">·</td>`;
+      tot += num(r.horas); n++;
+      return `<td class="px-1.5 py-2.5 text-center"><span class="inline-block min-w-[34px] rounded-md px-1.5 py-1 font-semibold tabular-nums bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20">${num(r.horas) || "—"}</span></td>`;
+    }).join("");
+    return `<tr class="hover:bg-slate-50/60"><td class="px-3 py-2.5 whitespace-nowrap"><p class="font-semibold text-slate-900 text-sm">${esc(p.nome)}</p><p class="text-[11px] text-slate-500">${esc(p.grupo || "")}</p></td>
+      ${cells}<td class="px-2 py-2.5 text-center font-bold tabular-nums">${tot}</td><td class="px-2 py-2.5 text-center text-slate-500 tabular-nums">${n} mês(es)</td><td></td></tr>`;
+  }).join("");
+
+  const cab = `<tr><th class="th !px-3">Nome</th>${meses.map(m => `<th class="th !px-1.5 text-center">${abrevMes(m)}</th>`).join("")}<th class="th !px-2 text-center">Total</th><th class="th !px-2 text-center">Créd.</th><th class="th !px-3">Meta 600h</th></tr>`;
+  const anos = anosServicoDisponiveis();
+
+  $("#view").innerHTML = `
+  <div class="space-y-4 fade-in">
+    <div class="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+      <select id="sel-pion-ano" class="inp sm:!w-72">${anos.map(a => `<option value="${a}" ${a === as ? "selected" : ""}>Ano de serviço ${a} (set/${a - 1} – ago/${a})</option>`).join("")}</select>
+      <div class="flex gap-2 flex-wrap">${chaveVista("tabela")}<button class="btn-pri" id="btn-exp-pion" onclick="exportarPioneirosPDF(${as})"><i data-lucide="file-down" class="w-4 h-4"></i>Exportar Atividades em PDF</button></div>
+    </div>
+
+    <!-- Tudo dentro de #export-pioneiros vai para o PDF exatamente como aparece -->
+    <div id="export-pioneiros" class="card p-5 md:p-6 bg-white">
+      <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 pb-4 border-b border-slate-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white grid place-items-center"><i data-lucide="flame" class="w-5 h-5"></i></div>
+          <div><h2 class="text-lg font-bold text-slate-900">Atividade dos Pioneiros</h2>
+          <p class="text-xs text-slate-500">${esc(CONGREGACAO)} · Ano de serviço ${as} (setembro/${as - 1} a agosto/${as})</p></div>
+        </div>
+        <div class="flex gap-2 flex-wrap">
+          <div class="rounded-lg bg-indigo-50 px-3 py-1.5 text-center"><p class="text-[10px] font-semibold uppercase text-indigo-500">Regulares</p><p class="text-sm font-bold text-indigo-700">${prs.length}</p></div>
+          <div class="rounded-lg bg-amber-50 px-3 py-1.5 text-center"><p class="text-[10px] font-semibold uppercase text-amber-600">Auxiliares</p><p class="text-sm font-bold text-amber-700">${auxs.length}</p></div>
+          <div class="rounded-lg bg-emerald-50 px-3 py-1.5 text-center"><p class="text-[10px] font-semibold uppercase text-emerald-600">Horas (reg.)</p><p class="text-sm font-bold text-emerald-700 tabular-nums">${fmtN(totalGeral)}</p></div>
+        </div>
+      </div>
+
+      <h3 class="mt-5 mb-2 text-sm font-semibold text-slate-700">Pioneiros regulares, especiais e missionários</h3>
+      <div class="overflow-x-auto scroll-thin rounded-lg ring-1 ring-slate-200">
+        <table class="w-full min-w-[1000px] text-sm divide-y divide-slate-100">
+          <thead>${cab}</thead>
+          <tbody class="divide-y divide-slate-100">${linhasPR || `<tr><td colspan="16" class="py-8 text-center text-slate-500">Nenhum pioneiro regular cadastrado.</td></tr>`}</tbody>
+          <tfoot><tr class="bg-slate-50 font-semibold"><td class="px-3 py-2.5 text-xs uppercase tracking-wider text-slate-500">Total do mês</td>
+            ${totMes.map(t => `<td class="px-1.5 py-2.5 text-center text-xs tabular-nums text-slate-700">${t || ""}</td>`).join("")}
+            <td class="px-2 py-2.5 text-center tabular-nums">${totalGeral}</td><td colspan="2"></td></tr></tfoot>
+        </table>
+      </div>
+
+      <h3 class="mt-6 mb-2 text-sm font-semibold text-slate-700">Pioneiros auxiliares</h3>
+      <div class="overflow-x-auto scroll-thin rounded-lg ring-1 ring-slate-200">
+        <table class="w-full min-w-[1000px] text-sm divide-y divide-slate-100">
+          <thead>${cab.replace("Meta 600h", "").replace("Créd.", "Meses")}</thead>
+          <tbody class="divide-y divide-slate-100">${linhasAux || `<tr><td colspan="16" class="py-8 text-center text-slate-500">Nenhum pioneiro auxiliar neste ano de serviço.</td></tr>`}</tbody>
+        </table>
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-slate-500">
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-100 ring-1 ring-emerald-300"></span>Atingiu 50h no mês (horas + créditos)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-amber-100 ring-1 ring-amber-300"></span>Abaixo de 50h / pioneiro auxiliar</span>
+        <span class="inline-flex items-center gap-1.5"><b class="text-indigo-500">+c</b> créditos</span>
+        <span class="ml-auto">Gerado em ${new Date().toLocaleDateString("pt-BR")} às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+      </div>
+    </div>
+  </div>`;
+  $("#sel-pion-ano").onchange = e => { S.ui.pionAno = Number(e.target.value); render(); };
+}
+
+
+/* ---------- 6.3b CARDS DOS PIONEIROS REGULARES ---------- */
+const chaveVista = atual => `
+  <div class="inline-flex rounded-lg bg-slate-100 p-1 ring-1 ring-inset ring-slate-200">
+    ${[["cards", "layout-grid", "Cards"], ["tabela", "table", "Tabela"]].map(([v, ic, t]) => `
+      <button class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition ${atual === v ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}" onclick="S.ui.pionVista='${v}'; render()"><i data-lucide="${ic}" class="w-4 h-4"></i>${t}</button>`).join("")}
+  </div>`;
+
+/* Meta: 50h por mês desde o início (setembro ou "Pioneiro desde", o que vier depois).
+   Meses considerados: os que têm relatório de pioneiro regular até o mês de referência. */
+function dadosCard(p, as) {
+  const inicioAS = ym(as - 1, 9), fimAS = ym(as, 8);
+  const desde = desdePioneiro(p) || inicioAS;
+  const inicio = desde > inicioAS ? desde : inicioAS;
+  if (inicio > fimAS) return null;
+  const ref = S.ui.mesRef < fimAS ? S.ui.mesRef : fimAS;
+  const meses = ref >= inicio ? rangeMeses(inicio, ref).filter(m => { const r = rel(p.id, m); return r && relEhPR(r); }) : [];
+  const linhas = meses.map(m => { const r = rel(p.id, m); return { mes: m, h: num(r.horas) + num(r.credito), eb: num(r.estudos) }; });
+  const total = linhas.reduce((s, l) => s + l.h, 0);
+  const mediaEB = linhas.length ? linhas.reduce((s, l) => s + l.eb, 0) / linhas.length : 0;
+  const metaAnual = 50 * rangeMeses(inicio, fimAS).length;
+  return { linhas, total, mediaEB, diff: total - 50 * linhas.length, pct: metaAnual ? Math.round(total / metaAnual * 100) : 0, inicio, metaAnual };
+}
+
+function cardPioneiro(p, as) {
+  const d = dadosCard(p, as);
+  if (!d) return "";
+  const ok = d.diff >= 0;
+  const selo = d.diff > 0 ? `Adiantado (+${d.diff}h)` : d.diff < 0 ? `Atrasado (${d.diff}h)` : "Em dia";
+  const sub = transf(p) ? "Mudou-se" : !temHoras(p) ? "Deixou de ser pioneiro" : `Ano de serviço ${as - 1}/${String(as).slice(2)}`;
+  return `
+  <div class="pion-card bg-white rounded-xl shadow-[0_1px_3px_rgba(15,23,42,.08)] ring-1 ring-slate-200/70 border-t-4 ${ok ? "border-t-emerald-700" : "border-t-rose-700"} p-4 flex flex-col" data-id="${p.id}">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 shrink-0 rounded-full grid place-items-center text-sm font-bold ${ok ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}">${esc(p.nome.trim()[0] || "?").toUpperCase()}</div>
+      <div class="min-w-0 flex-1"><p class="font-bold text-slate-900 leading-tight break-words">${esc(p.nome)}</p><p class="text-xs text-slate-500">${sub}${d.inicio > ym(as - 1, 9) ? ` · desde ${abrevMes(d.inicio).toLowerCase()}/${d.inicio.slice(2, 4)}` : ""}</p></div>
+      <button class="no-pdf btn-icon -mr-2" title="Exportar este card" onclick="exportarCard('${p.id}')"><i data-lucide="download" class="w-4 h-4"></i></button>
+    </div>
+    <div class="mt-3 h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full ${ok ? "bg-emerald-700" : "bg-rose-700"}" style="width:${Math.min(100, d.pct)}%"></div></div>
+    <div class="mt-3 space-y-1.5 text-sm flex-1">
+      ${d.linhas.length ? d.linhas.map(l => `<div class="flex justify-between"><span class="text-slate-500">${MESES[parseYm(l.mes).m - 1]}</span><span class="font-semibold tabular-nums text-slate-900">${l.h}h</span></div>`).join("")
+        : `<p class="text-xs text-slate-400">Sem relatórios ainda neste ano de serviço.</p>`}
+    </div>
+    <div class="mt-3 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2">
+      <div class="rounded-lg bg-slate-50 py-2 text-center"><p class="text-lg font-bold tabular-nums text-slate-900">${d.total}h</p><p class="text-[10px] uppercase tracking-wide text-slate-500">Total horas</p></div>
+      <div class="rounded-lg bg-slate-50 py-2 text-center"><p class="text-lg font-bold tabular-nums text-slate-900">${fmtN(d.mediaEB, 1)}</p><p class="text-[10px] uppercase tracking-wide text-slate-500">Estudos (média)</p></div>
+    </div>
+    <div class="mt-3 flex items-center justify-between gap-2">
+      <span class="rounded-full px-2.5 py-1 text-xs font-semibold ${ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}">${selo}</span>
+      <span class="text-lg font-bold tabular-nums ${ok ? "text-emerald-700" : "text-rose-700"}">${d.pct}%</span>
+    </div>
+  </div>`;
+}
+
+function viewPioneirosCards() {
+  const as = S.ui.pionAno || anoServico(S.ui.mesRef);
+  const lista = ordenados().filter(p => (temHoras(p) && !transf(p)) || foiPRNoAno(p, as));
+  const cards = lista.map(p => cardPioneiro(p, as)).filter(Boolean);
+  const ref = S.ui.mesRef < ym(as, 8) ? S.ui.mesRef : ym(as, 8);
+  $("#view").innerHTML = `
+  <div class="space-y-4 fade-in">
+    <div class="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+      <select id="sel-pion-ano" class="inp sm:!w-72">${anosServicoDisponiveis().map(a => `<option value="${a}" ${a === as ? "selected" : ""}>Ano de serviço ${a} (set/${a - 1} – ago/${a})</option>`).join("")}</select>
+      <div class="flex gap-2 flex-wrap">${chaveVista("cards")}<button class="btn-pri" onclick="exportarCardsPDF()" ${cards.length ? "" : "disabled"}><i data-lucide="file-down" class="w-4 h-4"></i>Exportar todos (PDF)</button></div>
+    </div>
+    <div id="export-cards" class="bg-[#F8FAFC]">
+      <div class="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+        <h2 class="text-lg font-bold text-slate-900">Pioneiros regulares <span class="text-sm font-medium text-slate-500">· ${esc(CONGREGACAO)}</span></h2>
+        <p class="text-xs text-slate-500">Até ${nomeMes(ref).toLowerCase()} · meta de 50h por mês (600h no ano)</p>
+      </div>
+      ${cards.length ? `<div id="cards-pion" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">${cards.join("")}</div>`
+        : `<div class="card p-10 text-center text-sm text-slate-500">Nenhum pioneiro regular neste ano de serviço.</div>`}
+    </div>
+  </div>`;
+  $("#sel-pion-ano").onchange = e => { S.ui.pionAno = Number(e.target.value); render(); };
+}
+
+/* ---------- 6.7 CONTATOS DE EMERGÊNCIA ---------- */
+const temEmergencia = p => !!(String(p.emergNome || "").trim() && String(p.emergTelefone || "").trim());
+
+function viewEmergencia() {
+  const todos = membros();
+  const ok = todos.filter(temEmergencia).length;
+  const pct = todos.length ? Math.round(ok / todos.length * 100) : 0;
+  const u = S.ui;
+  $("#view").innerHTML = `
+  <div class="space-y-4 fade-in">
+    <div class="card p-5">
+      <div class="flex items-end justify-between gap-3">
+        <div><p class="text-xs font-medium text-slate-500">Cadastros com contato de emergência</p>
+        <p class="mt-1 text-3xl font-bold tabular-nums text-slate-900">${ok} <span class="text-base font-medium text-slate-400">de ${todos.length}</span></p></div>
+        <span class="text-sm font-bold ${pct === 100 ? "text-emerald-600" : "text-indigo-600"} tabular-nums">${pct}%</span>
+      </div>
+      <div class="mt-3 h-2.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full ${pct === 100 ? "bg-emerald-500" : "bg-indigo-600"}" style="width:${pct}%"></div></div>
+      <p class="mt-2 text-xs text-slate-500">Conta como preenchido quem tem nome e telefone do contato.</p>
+    </div>
+    <div class="flex flex-col sm:flex-row gap-2">
+      <div class="relative flex-1 sm:max-w-sm"><i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"></i>
+        <input id="em-busca" class="inp pl-9" placeholder="Buscar por nome…" value="${esc(u.emBusca || "")}"></div>
+      <div class="grid grid-cols-2 sm:flex gap-2">
+        <select id="em-grupo" class="inp sm:!w-44"><option value="">Todos os grupos</option>${gruposLista().map(g => `<option ${u.emGrupo === g ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
+        <select id="em-sit" class="inp sm:!w-40">
+          <option value="">Todos</option><option value="falta" ${u.emSit === "falta" ? "selected" : ""}>Falta preencher</option><option value="ok" ${u.emSit === "ok" ? "selected" : ""}>Preenchidos</option>
+        </select>
+      </div>
+    </div>
+    <section class="card overflow-hidden"><div class="overflow-x-auto scroll-thin">
+      <table class="w-full min-w-[640px] divide-y divide-slate-100">
+        <thead><tr><th class="th">Nome</th><th class="th">Contato de emergência</th><th class="th">Telefone</th><th class="th">Situação</th><th class="th w-12"></th></tr></thead>
+        <tbody id="em-tbody" class="divide-y divide-slate-100"></tbody>
+      </table></div></section>
+  </div>`;
+  const atualizar = () => {
+    const q = (u.emBusca || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    const lista = ordenados().filter(p => !transf(p)
+      && (!q || p.nome.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(q))
+      && (!u.emGrupo || p.grupo === u.emGrupo)
+      && (!u.emSit || (u.emSit === "ok") === temEmergencia(p)));
+    $("#em-tbody").innerHTML = lista.length ? lista.map(p => `
+      <tr class="hover:bg-slate-50/70">
+        <td class="td"><div class="flex items-center gap-3">${avatar(p.nome)}<div class="min-w-0"><p class="font-semibold text-slate-900 truncate">${esc(p.nome)}</p><p class="text-xs text-slate-500">${esc(p.grupo || "Sem grupo")}</p></div></div></td>
+        <td class="td">${p.emergNome ? `${esc(p.emergNome)}${p.emergParentesco ? ` <span class="text-slate-400">· ${esc(p.emergParentesco)}</span>` : ""}` : `<span class="text-slate-300">—</span>`}</td>
+        <td class="td tabular-nums">${p.emergTelefone ? esc(p.emergTelefone) : `<span class="text-slate-300">—</span>`}</td>
+        <td class="td">${temEmergencia(p) ? badge("Preenchido", "green") : badge("Falta", "amber")}</td>
+        <td class="td text-right"><button class="btn-icon" title="Editar cadastro" onclick="irCadastro('${p.id}')"><i data-lucide="pencil" class="w-4 h-4"></i></button></td>
+      </tr>`).join("") : `<tr><td colspan="5" class="px-5 py-10 text-center text-sm text-slate-500">Ninguém encontrado.</td></tr>`;
+    icons();
+  };
+  $("#em-busca").oninput = e => { u.emBusca = e.target.value; atualizar(); };
+  $("#em-grupo").onchange = e => { u.emGrupo = e.target.value; atualizar(); };
+  $("#em-sit").onchange = e => { u.emSit = e.target.value; atualizar(); };
+  atualizar();
+}
+
+/* ---------- 6.8 LANÇAMENTOS (tela do perfil lançador; também para o admin) ---------- */
+function viewLancar() {
+  const mes = S.ui.mesRef;
+  if (mesFechado(mes)) {
+    $("#view").innerHTML = `<div class="card p-10 text-center max-w-lg mx-auto fade-in">
+      <div class="w-12 h-12 mx-auto rounded-xl bg-emerald-50 text-emerald-600 grid place-items-center"><i data-lucide="lock" class="w-6 h-6"></i></div>
+      <h2 class="mt-4 font-semibold text-slate-900">${nomeMes(mes)} está fechado</h2>
+      <p class="mt-1 text-sm text-slate-500">Escolha um mês aberto no seletor de mês, no topo da tela.</p></div>`;
+    return;
+  }
+  const pessoas = ordenados().filter(p => !transf(p) && (ativo(p, mes) || rel(p.id, mes)));
+  const recebidos = pessoas.filter(p => rel(p.id, mes)).length;
+  const pct = pessoas.length ? Math.round(recebidos / pessoas.length * 100) : 0;
+  const assLista = S.assistencia.filter(a => a.data.startsWith(mes)).sort((a, b) => a.data.localeCompare(b.data));
+  $("#view").innerHTML = `
+  <div class="space-y-4 fade-in">
+    <div class="card p-5">
+      <div class="flex items-center justify-between"><h2 class="font-semibold text-slate-900">Relatórios de ${nomeMes(mes)}</h2><span class="text-sm font-bold text-indigo-600 tabular-nums">${recebidos} de ${pessoas.length}</span></div>
+      <div class="mt-3 h-2.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full rounded-full bg-indigo-600" style="width:${pct}%"></div></div>
+      <div class="mt-4 flex flex-col sm:flex-row gap-2">
+        <div class="relative flex-1"><i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"></i>
+          <input id="l-busca" class="inp pl-9" placeholder="Buscar por nome…" value="${esc(S.ui.lBusca || "")}"></div>
+        <label class="chk-card !py-2"><input type="checkbox" id="l-pend" class="w-4 h-4 accent-indigo-600" ${S.ui.lPend ? "checked" : ""}><span class="text-sm font-medium text-slate-700">Só pendentes</span></label>
+      </div>
+    </div>
+    <div id="l-listas" class="space-y-4"></div>
+    <section class="card overflow-hidden">
+      <div class="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
+        <div><h2 class="font-semibold text-slate-900">Assistência às reuniões</h2><p class="text-xs text-slate-500">${nomeMes(mes)}</p></div>
+        <button class="btn-pri !py-2" onclick="modalAssistencia()"><i data-lucide="plus" class="w-4 h-4"></i>Registrar</button>
+      </div>
+      ${assLista.length ? `<ul class="divide-y divide-slate-100">${assLista.map(a => `
+        <li class="flex items-center justify-between gap-3 px-5 py-3"><div class="flex items-center gap-3"><span class="tabular-nums text-sm text-slate-700">${fmtData(a.data)}</span>${a.tipo === "fim" ? badge("Fim de semana", "indigo") : badge("Meio de semana", "green")}</div>
+        <div class="flex items-center gap-2"><span class="font-semibold tabular-nums">${a.total}</span><button class="btn-icon" title="Excluir" onclick="excluirAssistencia('${a.id}')"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div></li>`).join("")}</ul>`
+        : `<p class="px-5 py-8 text-center text-sm text-slate-500">Nenhuma assistência registrada neste mês.</p>`}
+    </section>
+  </div>`;
+
+  const preencher = () => {
+    const q = (S.ui.lBusca || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    const vis = pessoas.filter(p => (!q || p.nome.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(q)) && (!S.ui.lPend || !rel(p.id, mes)));
+    const linha = p => {
+      const r = rel(p.id, mes), pr = prNoMes(p, mes);
+      const info = !r ? badge("Pendente", "slate")
+        : pr ? `<span class="text-sm font-semibold tabular-nums ${r.participou ? "text-slate-900" : "text-rose-600"}">${num(r.horas)}h${num(r.credito) ? `<span class="text-[10px] text-indigo-500"> +${r.credito}c</span>` : ""}</span><span class="text-xs text-slate-500 tabular-nums">${num(r.estudos)} EB</span>`
+        : `${statusBadge(p, mes)}${bool(r.auxiliar) ? `<span class="text-xs text-slate-500 tabular-nums">${num(r.horas)}h</span>` : ""}<span class="text-xs text-slate-500 tabular-nums">${num(r.estudos)} EB</span>`;
+      return `<li><button class="w-full flex items-center justify-between gap-3 px-5 py-3 text-left hover:bg-slate-50 transition" onclick="abrirRelatorio('${p.id}')">
+        <div class="min-w-0"><p class="font-medium text-slate-900 truncate">${esc(p.nome)}</p>${r?.lancadoPor ? `<p class="text-[11px] text-slate-400">por ${esc(r.lancadoPor)}</p>` : ""}</div>
+        <div class="flex items-center gap-2 shrink-0">${info}<i data-lucide="chevron-right" class="w-4 h-4 text-slate-300"></i></div></button></li>`;
+    };
+    const bloco = (titulo, lista) => lista.length ? `
+      <section class="card overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3 border-b border-slate-100 bg-slate-50/60"><h3 class="text-sm font-semibold text-slate-700">${esc(titulo)}</h3><span class="text-xs text-slate-500 tabular-nums">${lista.filter(p => rel(p.id, mes)).length}/${lista.length}</span></div>
+        <ul class="divide-y divide-slate-100">${lista.map(linha).join("")}</ul>
+      </section>` : "";
+    const prs = vis.filter(p => prNoMes(p, mes)), pubs = vis.filter(p => !prNoMes(p, mes));
+    const grupos = [...new Set(pubs.map(p => p.grupo || "Sem grupo"))].sort((a, b) => a === "Sem grupo" ? 1 : b === "Sem grupo" ? -1 : a.localeCompare(b, "pt-BR"));
+    $("#l-listas").innerHTML = (bloco("Pioneiros regulares", prs) + grupos.map(g => bloco(g, pubs.filter(p => (p.grupo || "Sem grupo") === g))).join(""))
+      || `<div class="card p-8 text-center text-sm text-slate-500">${S.ui.lPend ? "Nenhum relatório pendente. 🎉" : "Ninguém encontrado."}</div>`;
+    icons();
+  };
+  $("#l-busca").oninput = e => { S.ui.lBusca = e.target.value; preencher(); };
+  $("#l-pend").onchange = e => { S.ui.lPend = e.target.checked; preencher(); };
+  preencher();
+}
+
+/* ---------- 6.9 USUÁRIOS E ACESSOS (admin) ---------- */
+function viewUsuarios() {
+  const lista = [...(S.usuarios || [])].sort((a, b) => String(a.Nome).localeCompare(String(b.Nome), "pt-BR"));
+  const fmtAcesso = t => t ? new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Nunca";
+  $("#view").innerHTML = `
+  <div class="space-y-4 fade-in">
+    <div class="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+      <p class="text-sm text-slate-500 max-w-2xl"><b class="text-slate-700">Administrador</b> acessa tudo. <b class="text-slate-700">Lançador</b> só vê a tela de lançamentos (publicadores, pioneiros e assistência) e só grava em meses abertos. As permissões são conferidas no Apps Script.</p>
+      <button class="btn-pri" onclick="modalUsuario()"><i data-lucide="user-plus" class="w-4 h-4"></i>Novo usuário</button>
+    </div>
+    <section class="card overflow-hidden"><div class="overflow-x-auto scroll-thin">
+      <table class="w-full min-w-[620px] divide-y divide-slate-100">
+        <thead><tr><th class="th">Nome</th><th class="th">Usuário</th><th class="th">Perfil</th><th class="th">Situação</th><th class="th">Último acesso</th><th class="th w-12"></th></tr></thead>
+        <tbody class="divide-y divide-slate-100">${lista.length ? lista.map(u => `
+          <tr class="hover:bg-slate-50/70">
+            <td class="td"><div class="flex items-center gap-3">${avatar(String(u.Nome))}<span class="font-semibold text-slate-900">${esc(u.Nome)}</span></div></td>
+            <td class="td font-mono text-xs">${esc(u.Usuario)}</td>
+            <td class="td">${u.Perfil === "admin" ? badge("Administrador", "indigo") : badge("Lançador", "amber")}</td>
+            <td class="td">${bool(u.Ativo) ? badge("Ativo", "green") : badge("Desativado", "slate")}</td>
+            <td class="td text-xs text-slate-500">${fmtAcesso(u.UltimoAcesso)}</td>
+            <td class="td text-right"><button class="btn-icon" title="Editar" onclick="modalUsuario('${esc(u.Id)}')"><i data-lucide="pencil" class="w-4 h-4"></i></button></td>
+          </tr>`).join("") : `<tr><td colspan="6" class="px-5 py-10 text-center text-sm text-slate-500">Nenhum usuário.</td></tr>`}</tbody>
+      </table></div></section>
+  </div>`;
+}
+
+function modalUsuario(id) {
+  const u = id ? (S.usuarios || []).find(x => String(x.Id) === String(id)) : null;
+  openModal({
+    title: u ? "Editar usuário" : "Novo usuário", submitLabel: u ? "Salvar" : "Criar usuário",
+    body: `
+      <div><label class="lbl">Nome (aparece em "lançado por")</label><input name="Nome" class="inp" required value="${esc(u?.Nome || "")}"></div>
+      <div><label class="lbl">Usuário (para entrar)</label><input name="Usuario" class="inp font-mono" required autocapitalize="none" spellcheck="false" pattern="[a-zA-Z0-9._\\-]{3,30}" value="${esc(u?.Usuario || "")}" placeholder="ex.: maria.silva">
+        <p class="mt-1 text-xs text-slate-500">3 a 30 letras, números, ponto ou traço, sem espaços.</p></div>
+      <div><label class="lbl">Perfil</label><div class="grid sm:grid-cols-2 gap-2">
+        <label class="chk-card"><input type="radio" name="Perfil" value="lancador" class="w-4 h-4 accent-indigo-600" ${u?.Perfil !== "admin" ? "checked" : ""}><span class="text-sm"><b class="block text-slate-800">Lançador</b><span class="text-xs text-slate-500">Só lança relatórios e assistência</span></span></label>
+        <label class="chk-card"><input type="radio" name="Perfil" value="admin" class="w-4 h-4 accent-indigo-600" ${u?.Perfil === "admin" ? "checked" : ""}><span class="text-sm"><b class="block text-slate-800">Administrador</b><span class="text-xs text-slate-500">Acesso total</span></span></label>
+      </div></div>
+      ${u ? `<label class="chk-card"><input type="checkbox" name="Ativo" class="w-4 h-4 accent-indigo-600" ${bool(u.Ativo) ? "checked" : ""}><span class="text-sm font-medium text-slate-700">Acesso ativo (desmarque para bloquear na hora)</span></label>` : ""}
+      <div><label class="lbl">${u ? "Nova senha (deixe em branco para manter)" : "Senha inicial"}</label><input name="Senha" type="text" class="inp font-mono" autocomplete="off" minlength="6" ${u ? "" : "required"}>
+        <p class="mt-1 text-xs text-slate-500">Mínimo de 6 caracteres. Passe para a pessoa e peça para trocar em "Minha senha".</p></div>`,
+    onSubmit: async fd => {
+      const dados = { Id: u?.Id, Nome: String(fd.get("Nome")).trim(), Usuario: String(fd.get("Usuario")).trim().toLowerCase(),
+        Perfil: fd.get("Perfil"), Ativo: u ? fd.has("Ativo") : true, Senha: String(fd.get("Senha") || "") };
+      if (MODO_DEMO) {
+        const x = u || { Id: uid(), UltimoAcesso: "" };
+        Object.assign(x, { Nome: dados.Nome, Usuario: dados.Usuario, Perfil: dados.Perfil, Ativo: dados.Ativo });
+        if (!u) S.usuarios.push(x);
+        salvarLocal(); toast("Usuário salvo (demonstração)."); render(); return;
+      }
+      const r = await apiAcao({ action: "salvarUsuario", dados });
+      if (!r.ok) { toast(esc(r.error || "Não foi possível salvar."), "erro"); return false; }
+      S.usuarios = r.usuarios; toast(u ? "Usuário atualizado." : "Usuário criado."); render();
+    }
+  });
+}
+
+function anosServicoDisponiveis() {
+  const todos = S.relatorios.map(r => r.mes).concat(mesAtual()).sort();
+  const a = anoServico(todos[0]), b = anoServico(todos[todos.length - 1]);
+  return Array.from({ length: b - a + 1 }, (_, i) => b - i);
+}
+
+/* ---------- 6.4 FICHA S-21 ---------- */
+/**
+ * Monta a ficha S-21-T 11/23 respeitando o modelo oficial:
+ * cabeçalho (Nome, nascimento, sexo, batismo, esperança, designações) +
+ * tabela Ano de serviço | Participou no ministério | Estudos bíblicos |
+ * Pioneiro auxiliar | Horas | Observações, com 12 linhas fixas (Set→Ago) e Total.
+ * editable=true → campos clicáveis na tela; false → versão estática (PDF/impressão).
+ */
+function buildS21(p, as, editable = false) {
+  const meses = mesesAnoServico(as);
+  const box = on => `<span class="box">${on ? CHECK : ""}</span>`;
+  const ck = (on, txt) => `<span class="ck">${box(on)} ${txt}</span>`;
+  let totH = 0, totC = 0;
+
+  const linhas = meses.map((mes, i) => {
+    const r = rel(p.id, mes);
+    const x = r || {};
+    totH += num(x.horas); totC += num(x.credito);
+    const part = bool(x.participou), aux = bool(x.auxiliar);
+    const obsTxt = [num(x.credito) ? `Crédito: ${x.credito}h` : "", x.obs || ""].filter(Boolean).join(" · ");
+    if (!editable) {
+      return `<tr><td class="mes">${MESES_S21[i]}</td>
+        <td class="c">${r ? box(part) : box(false)}</td>
+        <td class="c">${num(x.estudos) || ""}</td>
+        <td class="c">${box(aux)}</td>
+        <td class="c">${num(x.horas) || ""}</td>
+        <td class="obs">${esc(obsTxt)}</td></tr>`;
+    }
+    const dis = mesFechado(mes) ? `disabled title="Mês fechado"` : SOMENTE_LEITURA ? `disabled title="Somente leitura"` : "";
+    const btn = (on, campo) => `<button type="button" class="box box-btn ${on ? "on" : ""}" data-mes="${mes}" data-campo="${campo}" ${dis}>${on ? CHECK : ""}</button>`;
+    return `<tr><td class="mes">${MESES_S21[i]}${mesFechado(mes) ? ' <span style="font-size:9px;color:#059669">●</span>' : ""}</td>
+      <td class="c">${btn(part, "participou")}</td>
+      <td class="c"><input class="s21-in" type="number" min="0" inputmode="numeric" data-mes="${mes}" data-campo="estudos" value="${num(x.estudos) || ""}" ${dis}></td>
+      <td class="c">${btn(aux, "auxiliar")}</td>
+      <td class="c"><input class="s21-in" type="number" min="0" inputmode="numeric" data-mes="${mes}" data-campo="horas" value="${num(x.horas) || ""}" ${dis}></td>
+      <td class="obs"><div class="obs-ed">
+        ${(r ? relEhPR(r) : temHoras(p)) ? `<input class="s21-in cred" type="number" min="0" placeholder="créd. h" data-mes="${mes}" data-campo="credito" value="${num(x.credito) || ""}" ${dis}>` : ""}
+        <input class="s21-in esq" type="text" placeholder="" data-mes="${mes}" data-campo="obs" value="${esc(x.obs || "")}" ${dis}></div></td></tr>`;
+  }).join("");
+
+  return `
+  <div class="s21">
+    <h1>REGISTRO DE PUBLICADOR DE CONGREGAÇÃO</h1>
+    <div class="s21-l"><span class="rot">Nome:</span><span class="campo">${esc(p.nome)}</span></div>
+    <div class="s21-l"><span class="rot">Data de nascimento:</span><span class="campo w-dt">${fmtData(p.nascimento)}</span>${ck(p.sexo === "M", "Masculino")}${ck(p.sexo === "F", "Feminino")}</div>
+    <div class="s21-l"><span class="rot">Data de batismo:</span><span class="campo w-dt">${fmtData(p.batismo)}</span>${ck(p.esperanca === "OO", "Outras ovelhas")}${ck(p.esperanca === "U", "Ungido")}</div>
+    <div class="s21-l priv">${ck(bool(p.anciao), "Ancião")}${ck(bool(p.servo), "Servo ministerial")}${ck(isPR(p) || foiPRNoAno(p, as), "Pioneiro regular")}${ck(isPE(p), "Pioneiro especial")}${ck(isMC(p), "Missionário em campo")}</div>
+    <table class="s21t">
+      <colgroup><col style="width:15%"><col style="width:11%"><col style="width:10%"><col style="width:10%"><col style="width:13%"><col style="width:41%"></colgroup>
+      <thead><tr>
+        <th class="as">Ano de serviço<div class="as-ano">${as}</div></th>
+        <th>Participou<br>no<br>ministério</th>
+        <th>Estudos<br>bíblicos</th>
+        <th>Pioneiro<br>auxiliar</th>
+        <th>Horas<br><span class="sub">(Se for pioneiro<br>ou missionário<br>em campo)</span></th>
+        <th>Observações</th>
+      </tr></thead>
+      <tbody>${linhas}
+        <tr class="total"><td class="mes" style="text-align:right">Total</td><td></td><td></td><td></td>
+          <td class="c" ${editable ? 'id="s21-tot-h"' : ""}>${totH || ""}</td>
+          <td class="obs" style="font-weight:400" ${editable ? 'id="s21-tot-c"' : ""}>${totC ? `Créditos: ${totC}h` : ""}</td></tr>
+      </tbody>
+    </table>
+    <div class="s21-rod">S-21-T 11/23</div>
+  </div>`;
+}
+
+/* Lista de pessoas para seletores: congregação primeiro, quem se mudou num grupo à parte */
+function opcoesPessoas(lista, sel) {
+  const op = x => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(x.nome)}</option>`;
+  const fora = lista.filter(transf);
+  return lista.filter(x => !transf(x)).map(op).join("") + (fora.length ? `<optgroup label="Mudaram-se">${fora.map(op).join("")}</optgroup>` : "");
+}
+
+function viewS21() {
+  const lista = ordenados();
+  if (!lista.length) { $("#view").innerHTML = `<div class="card p-10 text-center text-slate-500">Cadastre um publicador primeiro.</div>`; return; }
+  if (!S.ui.s21Pub || !pubById(S.ui.s21Pub)) S.ui.s21Pub = (lista.find(x => !transf(x)) || lista[0]).id;
+  const as = S.ui.s21Ano || anoServico(S.ui.mesRef);
+  const p = pubById(S.ui.s21Pub);
+
+  $("#view").innerHTML = `
+  <div class="space-y-4 fade-in">
+    <div class="card p-4 flex flex-col lg:flex-row gap-3 lg:items-end">
+      <div class="flex-1 grid sm:grid-cols-2 gap-3">
+        <div><label class="lbl">Publicador</label><select id="s21-pub" class="inp">${opcoesPessoas(lista, p.id)}</select></div>
+        <div><label class="lbl">Ano de serviço</label><select id="s21-ano" class="inp">${anosServicoDisponiveis().map(a => `<option value="${a}" ${a === as ? "selected" : ""}>${a} (set/${a - 1} – ago/${a})</option>`).join("")}</select></div>
+      </div>
+      <div class="grid grid-cols-2 sm:flex gap-2">
+        <button class="btn-pri col-span-2 sm:col-span-1" onclick="gerarPDFS21()"><i data-lucide="file-down" class="w-4 h-4"></i>Gerar PDF desta ficha</button>
+        <button class="btn-ok" onclick="gerarLoteS21()"><i data-lucide="folder-archive" class="w-4 h-4"></i>Gerar em lote (.zip)</button>
+        <button class="btn-sec" onclick="imprimirS21()"><i data-lucide="printer" class="w-4 h-4"></i>Imprimir</button>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 px-1">
+      <span class="inline-flex items-center gap-1.5"><i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5 text-indigo-500"></i>Clique nos campos da tabela para editar — salva automaticamente.</span>
+      <span class="inline-flex items-center gap-1.5"><span class="text-emerald-600">●</span>Mês fechado (bloqueado)</span>
+      <button class="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-800" onclick="irCadastro('${p.id}')"><i data-lucide="user-cog" class="w-3.5 h-3.5"></i>Editar cabeçalho no Cadastro</button>
+    </div>
+
+    <!-- Papel A4 (rola horizontalmente no celular, preservando o layout oficial) -->
+    <div class="overflow-x-auto scroll-thin rounded-xl bg-slate-200/60 p-3 md:p-6">
+      <div id="s21-wrap" class="mx-auto bg-white shadow-xl shadow-slate-900/10 ring-1 ring-slate-300" style="width:760px;min-width:760px">${buildS21(p, as, true)}</div>
+    </div>
+  </div>`;
+
+  $("#s21-pub").onchange = e => { S.ui.s21Pub = e.target.value; render(); };
+  $("#s21-ano").onchange = e => { S.ui.s21Ano = Number(e.target.value); render(); };
+  const w = $("#s21-wrap");
+  w.addEventListener("click", e => {
+    const b = e.target.closest(".box-btn"); if (!b || b.disabled) return;
+    const on = !b.classList.contains("on");
+    setRelCampo(b.dataset.mes, b.dataset.campo, on);
+  });
+  w.addEventListener("change", e => {
+    const i = e.target.closest("input[data-campo]"); if (!i) return;
+    setRelCampo(i.dataset.mes, i.dataset.campo, i.type === "number" ? num(i.value) : i.value);
+  });
+}
+
+async function setRelCampo(mes, campo, val) {
+  if (!podeEditar()) return;
+  const pid = S.ui.s21Pub;
+  if (mesFechado(mes)) { toast("Mês fechado. Reabra-o no Painel para editar.", "aviso"); return; }
+  const r = { ...(rel(pid, mes) || novoRel(pid, mes)), [campo]: val };
+  const p = pubById(pid);
+  const ehPRm = rel(pid, mes) ? relEhPR(rel(pid, mes)) : temHoras(p);
+  if (["horas", "estudos"].includes(campo) && val > 0) r.participou = true;   // quem relata horas/estudos participou
+  if (campo === "auxiliar" && val) r.participou = true;
+  if (ehPRm) {
+    if (campo === "auxiliar") { toast("Pioneiro regular não é marcado como auxiliar.", "aviso"); render(); return; }
+    const e = erroCredito(r.horas, r.credito);
+    if (e) { toast(e, "erro"); render(); return; }
+    r.participou = num(r.horas) + num(r.credito) > 0 || num(r.estudos) > 0;
+  } else if (campo === "credito") { render(); return; }
+  await upsertRelatorio(r);
+  atualizarS21Tela();
+}
+
+function atualizarS21Tela() {
+  const pid = S.ui.s21Pub, as = S.ui.s21Ano || anoServico(S.ui.mesRef);
+  let h = 0, c = 0;
+  mesesAnoServico(as).forEach(m => { const r = rel(pid, m); if (r) { h += num(r.horas); c += num(r.credito); } });
+  $("#s21-tot-h").textContent = h || "";
+  $("#s21-tot-c").textContent = c ? `Créditos: ${c}h` : "";
+  document.querySelectorAll("#s21-wrap .box-btn").forEach(b => {
+    const on = bool(rel(pid, b.dataset.mes)?.[b.dataset.campo]);
+    b.classList.toggle("on", on); b.innerHTML = on ? CHECK : "";
+  });
+}
+
+/* ---------- 6.5 CADASTRO (Dados pessoais & emergência) ---------- */
+function viewCadastro() {
+  const lista = ordenados();
+  const novo = S.ui.cadastroId === "novo";
+  if (!novo && (!S.ui.cadastroId || !pubById(S.ui.cadastroId))) S.ui.cadastroId = (lista.find(x => !transf(x)) || lista[0])?.id || "novo";
+  const p = S.ui.cadastroId === "novo" ? { sexo: "M", esperanca: "OO" } : pubById(S.ui.cadastroId);
+  const v = k => esc(p[k] || "");
+  const desdeSug = !novo && temHoras(p) && !p.pioneiroDesde ? sugestaoDesde(p) : "";
+  const sec = (icon, titulo, desc, conteudo) => `
+    <section class="card p-5 md:p-6">
+      <div class="flex items-start gap-3 mb-5"><div class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 grid place-items-center shrink-0"><i data-lucide="${icon}" class="w-[18px] h-[18px]"></i></div>
+      <div><h2 class="font-semibold text-slate-900">${titulo}</h2><p class="text-xs text-slate-500">${desc}</p></div></div>${conteudo}</section>`;
+  const chk = (name, label) => `<label class="chk-card"><input type="checkbox" name="${name}" class="w-4 h-4 accent-indigo-600" ${bool(p[name]) ? "checked" : ""}><span class="text-sm font-medium text-slate-700">${label}</span></label>`;
+  const radio = (name, val, label) => `<label class="chk-card flex-1"><input type="radio" name="${name}" value="${val}" class="w-4 h-4 accent-indigo-600" ${p[name] === val ? "checked" : ""}><span class="text-sm font-medium text-slate-700">${label}</span></label>`;
+
+  $("#view").innerHTML = `
+  <div class="space-y-4 fade-in">
+    <div class="card p-4 flex flex-col sm:flex-row gap-3 sm:items-end">
+      <div class="flex-1"><label class="lbl">Selecionar cadastro</label>
+        <select id="cad-sel" class="inp">${novo ? `<option value="novo" selected>— Novo cadastro —</option>` : ""}${opcoesPessoas(lista, S.ui.cadastroId)}</select></div>
+      <button class="btn-sec" onclick="if (podeEditar()) { S.ui.cadastroId='novo'; render(); }"><i data-lucide="user-plus" class="w-4 h-4"></i>Novo cadastro</button>
+    </div>
+
+    <form id="cad-form" class="space-y-4">
+      ${!novo && transf(p) ? `<div class="rounded-xl bg-slate-100 ring-1 ring-slate-300 p-4 text-sm text-slate-700 flex flex-col sm:flex-row sm:items-center gap-3"><div class="flex gap-2 flex-1"><i data-lucide="truck" class="w-4 h-4 mt-0.5 shrink-0"></i><span>Mudou-se de congregação${/^\d{4}-\d{2}$/.test(p.transferido) ? ` (último mês: ${nomeMes(p.transferido)})` : ""}. Não aparece nas listas nem nas contagens.</span></div><button type="button" class="btn-sec !py-1.5" onclick="desfazerMudanca('${p.id}')"><i data-lucide="undo-2" class="w-4 h-4"></i>Desfazer</button></div>`
+      : !novo && p.ativo !== undefined && !bool(p.ativo) ? `<div class="rounded-xl bg-rose-50 ring-1 ring-rose-200 p-4 text-sm text-rose-800 flex gap-2"><i data-lucide="user-x" class="w-4 h-4 mt-0.5 shrink-0"></i><span>Inativo${p.inativoDesde ? ` desde ${esc(p.inativoDesde)}` : ""}${p.motivoInativo ? ` — ${esc(p.motivoInativo)}` : ""}.</span></div>` : ""}
+      ${sec("user", "Dados pessoais", "Alimentam automaticamente o cabeçalho da ficha S-21.", `
+        <div class="grid md:grid-cols-2 gap-4">
+          <div class="md:col-span-2"><label class="lbl">Nome completo *</label><input name="nome" class="inp" required value="${v("nome")}"></div>
+          <div><label class="lbl">Data de nascimento</label><input type="date" name="nascimento" class="inp" value="${v("nascimento")}"></div>
+          <div><label class="lbl">Sexo</label><div class="flex gap-2">${radio("sexo", "M", "Masculino")}${radio("sexo", "F", "Feminino")}</div></div>
+          <div><label class="lbl">Data de batismo</label><input type="date" name="batismo" class="inp" value="${v("batismo")}"></div>
+          <div><label class="lbl">Esperança</label><div class="flex gap-2">${radio("esperanca", "OO", "Outras ovelhas")}${radio("esperanca", "U", "Ungido")}</div></div>
+        </div>`)}
+      ${sec("badge-check", "Designações e grupo", "Marque o que se aplica — reflete nas caixas da S-21.", `
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          ${chk("anciao", "Ancião")}${chk("servo", "Servo ministerial")}${chk("pr", "Pioneiro regular")}${chk("pe", "Pioneiro especial")}${chk("mc", "Missionário em campo")}
+        </div>
+        <p class="mt-2 text-xs text-slate-500">Deixou de ser pioneiro? Desmarque e salve: os relatórios seguintes passam a ser de publicador, e os meses anteriores continuam como pioneiro na S-21 e na aba Pioneiros.</p>
+        <div class="mt-4 grid sm:grid-cols-2 gap-4 max-w-xl"><div><label class="lbl">Grupo de campo</label><input name="grupo" class="inp" list="dl-g2" value="${v("grupo")}"><datalist id="dl-g2">${gruposLista().map(g => `<option value="${esc(g)}">`).join("")}</datalist></div>
+          <div id="wrap-desde" class="${temHoras(p) ? "" : "hidden"}"><label class="lbl">Pioneiro desde</label><input type="month" name="pioneiroDesde" class="inp" value="${esc(p.pioneiroDesde || desdeSug)}">
+            <p class="mt-1 text-xs ${desdeSug ? "text-amber-700" : "text-slate-500"}">${desdeSug ? "Sugestão pelos relatórios — confira e salve." : "Usado para a meta proporcional nos cards."}</p></div></div>`)}
+      ${sec("phone", "Contato", "Uso interno da congregação.", `
+        <div class="grid md:grid-cols-2 gap-4">
+          <div><label class="lbl">Telefone / celular</label><input type="tel" name="telefone" class="inp" value="${v("telefone")}" placeholder="(00) 00000-0000"></div>
+        </div>`)}
+      ${sec("siren", "Contato de emergência", "Pessoa a ser avisada em caso de necessidade.", `
+        <div class="grid md:grid-cols-3 gap-4">
+          <div><label class="lbl">Nome</label><input name="emergNome" class="inp" value="${v("emergNome")}"></div>
+          <div><label class="lbl">Parentesco</label><input name="emergParentesco" class="inp" value="${v("emergParentesco")}" placeholder="Cônjuge, mãe…"></div>
+          <div><label class="lbl">Telefone</label><input type="tel" name="emergTelefone" class="inp" value="${v("emergTelefone")}"></div>
+          <div class="md:col-span-3"><label class="lbl">Observações</label><input name="emergObs" class="inp" value="${v("emergObs")}"></div>
+        </div>`)}
+
+      <div class="sticky bottom-20 md:bottom-4 z-10 card p-3 flex flex-col-reverse sm:flex-row gap-2 sm:justify-end shadow-lg">
+        ${novo ? "" : `<div class="sm:mr-auto flex gap-2">
+          ${transf(p) ? "" : `<button type="button" class="btn-sec flex-1" onclick="modalMudouSe('${p.id}')"><i data-lucide="truck" class="w-4 h-4"></i>Mudou-se</button>`}
+          ${temRelatorios(p.id) ? "" : `<button type="button" class="btn-sec flex-1 !text-rose-600" onclick="excluirCadastro('${p.id}')"><i data-lucide="trash-2" class="w-4 h-4"></i>Excluir</button>`}
+        </div>
+        <button type="button" class="btn-sec" onclick="irS21('${p.id}')"><i data-lucide="file-text" class="w-4 h-4"></i>Ver ficha S-21</button>`}
+        <button type="submit" class="btn-pri"><i data-lucide="save" class="w-4 h-4"></i>Salvar cadastro</button>
+      </div>
+    </form>
+  </div>`;
+
+  $("#cad-sel").onchange = e => { S.ui.cadastroId = e.target.value; render(); };
+  document.querySelectorAll('#cad-form input[name=pr], #cad-form input[name=pe], #cad-form input[name=mc]').forEach(ck => ck.onchange = () => {
+    const algum = ["pr", "pe", "mc"].some(n => $(`#cad-form input[name=${n}]`).checked);
+    $("#wrap-desde").classList.toggle("hidden", !algum);
+    const inp = $("#cad-form input[name=pioneiroDesde]");
+    if (algum && !inp.value) inp.value = S.ui.mesRef;
+  });
+  $("#cad-form").onsubmit = async e => {
+    e.preventDefault();
+    if (!podeEditar()) return;
+    const fd = new FormData(e.target);
+    const campos = ["nome", "nascimento", "sexo", "batismo", "esperanca", "grupo", "telefone", "emergNome", "emergParentesco", "emergTelefone", "emergObs", "pioneiroDesde"];
+    const obj = { ...(novo ? {} : p), id: novo ? uid() : p.id };
+    campos.forEach(k => obj[k] = (fd.get(k) || "").toString().trim());
+    ["anciao", "servo", "pr", "pe", "mc"].forEach(k => obj[k] = fd.has(k));
+    if (!temHoras(obj)) obj.pioneiroDesde = "";
+    else if (!obj.pioneiroDesde) { toast("Informe desde quando é pioneiro.", "erro"); return; }
+    await upsertPublicador(obj, novo);
+    S.ui.cadastroId = obj.id;
+    toast("Cadastro salvo. A ficha S-21 já reflete as alterações.");
+    render();
+  };
+}
+
+/* ---------- 6.6 ESTATÍSTICAS & COMPARATIVOS ---------- */
+function calcPeriodo(ini, fim) {
+  const ms = rangeMeses(ini, fim), set = new Set(ms), n = ms.length;
+  const rs = S.relatorios.filter(r => set.has(r.mes) && bool(r.participou));
+  const soma = (l, k) => l.reduce((s, r) => s + num(r[k]), 0);
+  const prRel = rs.filter(relEhPR);
+  const auxRel = rs.filter(r => bool(r.auxiliar));
+  const ass = t => { const l = S.assistencia.filter(a => set.has(a.data.slice(0, 7)) && a.tipo === t); return l.length ? soma(l, "total") / l.length : 0; };
+  return {
+    meses: n,
+    mediaPub: rs.length / n,
+    estudos: soma(rs, "estudos") / n,
+    aux: auxRel.length / n,
+    horasPR: soma(prRel, "horas"),
+    horasAux: soma(auxRel, "horas"),
+    assFim: ass("fim"),
+    assMeio: ass("meio")
+  };
+}
+
+function viewEstatisticas() {
+  if (!S.ui.cmp) {
+    const b2 = S.ui.mesRef, b1 = ym(anoServico(b2) - 1, 9);
+    S.ui.cmp = { aIni: addMes(b1, -12), aFim: addMes(b2, -12), bIni: b1, bFim: b2 };
+  }
+  const c = S.ui.cmp;
+  const periodo = (k, titulo, cor) => `
+    <div class="card p-4 md:p-5">
+      <div class="flex items-center gap-2 mb-3"><span class="w-2.5 h-2.5 rounded-full ${cor}"></span><h3 class="font-semibold text-slate-900 text-sm">${titulo}</h3></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="lbl">De</label><input type="month" class="inp cmp-in" data-k="${k}Ini" value="${c[k + "Ini"]}"></div>
+        <div><label class="lbl">Até</label><input type="month" class="inp cmp-in" data-k="${k}Fim" value="${c[k + "Fim"]}"></div>
+      </div>
+    </div>`;
+
+  $("#view").innerHTML = `
+  <div class="space-y-4 fade-in">
+    <div class="grid md:grid-cols-2 gap-4">${periodo("a", "Período A", "bg-slate-400")}${periodo("b", "Período B", "bg-indigo-600")}</div>
+    <div class="flex gap-2 overflow-x-auto scroll-thin pb-1">
+      <button class="btn-sec !py-1.5 !text-xs" onclick="presetCmp('as')">Ano de serviço atual × anterior</button>
+      <button class="btn-sec !py-1.5 !text-xs" onclick="presetCmp('mes')">Mês × mesmo mês do ano anterior</button>
+      <button class="btn-sec !py-1.5 !text-xs" onclick="presetCmp('tri')">Últimos 3 meses × 3 anteriores</button>
+    </div>
+    <section class="card overflow-hidden" id="cmp-result"></section>
+  </div>`;
+  document.querySelectorAll(".cmp-in").forEach(i => i.onchange = e => { if (e.target.value) { S.ui.cmp[e.target.dataset.k] = e.target.value; renderCmp(); } });
+  renderCmp();
+}
+
+function presetCmp(t) {
+  const m = S.ui.mesRef;
+  if (t === "as") { const b1 = ym(anoServico(m) - 1, 9); S.ui.cmp = { aIni: addMes(b1, -12), aFim: addMes(m, -12), bIni: b1, bFim: m }; }
+  if (t === "mes") S.ui.cmp = { aIni: addMes(m, -12), aFim: addMes(m, -12), bIni: m, bFim: m };
+  if (t === "tri") S.ui.cmp = { aIni: addMes(m, -5), aFim: addMes(m, -3), bIni: addMes(m, -2), bFim: m };
+  viewEstatisticas(); icons();
+}
+
+function renderCmp() {
+  const c = S.ui.cmp;
+  const A = calcPeriodo(c.aIni, c.aFim), B = calcPeriodo(c.bIni, c.bFim);
+  const rotulo = (i, f) => i === f ? nomeMes(i) : `${abrevMes(i)}/${parseYm(i).y} – ${abrevMes(f)}/${parseYm(f).y}`;
+  const metricas = [
+    ["users", "Média de publicadores que relataram / mês", "mediaPub", 1],
+    ["book-open", "Média de estudos bíblicos / mês", "estudos", 1],
+    ["zap", "Média de pioneiros auxiliares / mês", "aux", 1],
+    ["flame", "Horas — pioneiros regulares (total)", "horasPR", 0],
+    ["timer", "Horas — pioneiros auxiliares (total)", "horasAux", 0],
+    ["armchair", "Média de assistência — fim de semana", "assFim", 0],
+    ["calendar-days", "Média de assistência — meio de semana", "assMeio", 0]
+  ];
+  $("#cmp-result").innerHTML = `
+    <div class="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <h2 class="font-semibold text-slate-900">Comparativo</h2>
+      <div class="flex flex-wrap gap-3 text-xs">
+        <span class="inline-flex items-center gap-1.5 text-slate-600"><span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>A: ${rotulo(c.aIni, c.aFim)} (${A.meses}m)</span>
+        <span class="inline-flex items-center gap-1.5 text-slate-600"><span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>B: ${rotulo(c.bIni, c.bFim)} (${B.meses}m)</span>
+      </div>
+    </div>
+    <div class="divide-y divide-slate-100">
+      ${metricas.map(([ic, label, k, d]) => {
+        const a = A[k], b = B[k], max = Math.max(a, b, 1);
+        const delta = a ? (b - a) / a * 100 : (b ? 100 : 0);
+        const dCls = Math.abs(delta) < 0.5 ? "slate" : delta > 0 ? "green" : "red";
+        const dIc = Math.abs(delta) < 0.5 ? "minus" : delta > 0 ? "trending-up" : "trending-down";
+        return `<div class="px-5 py-4 grid grid-cols-1 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,2fr)_auto] gap-3 sm:items-center">
+          <div class="flex items-center gap-2.5"><i data-lucide="${ic}" class="w-4 h-4 text-slate-400 shrink-0"></i><span class="text-sm font-medium text-slate-700">${label}</span></div>
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-2"><div class="flex-1 h-2 rounded-full bg-slate-100"><div class="h-full rounded-full bg-slate-400" style="width:${a / max * 100}%"></div></div><span class="w-14 text-right text-xs font-semibold tabular-nums text-slate-500">${fmtN(a, d)}</span></div>
+            <div class="flex items-center gap-2"><div class="flex-1 h-2 rounded-full bg-slate-100"><div class="h-full rounded-full bg-indigo-600" style="width:${b / max * 100}%"></div></div><span class="w-14 text-right text-xs font-bold tabular-nums text-slate-900">${fmtN(b, d)}</span></div>
+          </div>
+          <div class="sm:text-right">${badge(`<i data-lucide="${dIc}" class="w-3 h-3"></i>${delta > 0 ? "+" : ""}${fmtN(delta, 1)}%`, dCls)}</div>
+        </div>`;
+      }).join("")}
+    </div>`;
+  icons();
+}
+
+/* =====================================================================
+   7. EXPORTAÇÕES (PDF / ZIP / IMPRESSÃO)
+   ===================================================================== */
+const optS21 = nome => ({
+  margin: [8, 8, 8, 8],
+  filename: nome,
+  image: { type: "jpeg", quality: 0.98 },
+  html2canvas: { scale: 2, backgroundColor: "#ffffff", useCORS: true },
+  jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
+});
+const nomeArqS21 = (p, as) => `S-21_${arquivoSeguro(p.nome)}_AS${as}.pdf`;
+const libsOk = () => { if (!window.html2pdf) { toast("Biblioteca de PDF não carregou. Verifique a conexão.", "erro"); return false; } return true; };
+
+/** Gera o PDF da ficha selecionada (versão estática, fiel ao modelo) */
+async function gerarPDFS21(id, ano) {
+  if (!libsOk()) return;
+  const p = pubById(typeof id === "string" ? id : S.ui.s21Pub), as = ano || S.ui.s21Ano || anoServico(S.ui.mesRef);
+  const t = toast("Gerando PDF da ficha…", "info", 0);
+  try { await html2pdf().set(optS21(nomeArqS21(p, as))).from(buildS21(p, as, false)).save(); toast("PDF gerado."); }
+  catch (e) { console.error(e); toast("Não foi possível gerar o PDF.", "erro"); }
+  finally { t.remove(); }
+}
+
+/** Gera uma S-21 por publicador e compacta tudo em um .zip */
+async function gerarLoteS21() {
+  if (!libsOk()) return;
+  if (!window.JSZip) { toast("Biblioteca ZIP não carregou.", "erro"); return; }
+  const as = S.ui.s21Ano || anoServico(S.ui.mesRef);
+  const lista = ordenados().filter(p => !transf(p) || mesesAnoServico(as).some(m => rel(p.id, m)));
+  const zip = new JSZip();
+  const t = toast(`Gerando fichas: 0/${lista.length}`, "info", 0);
+  const msg = t.querySelector("[data-msg]");
+  try {
+    for (let i = 0; i < lista.length; i++) {
+      const p = lista[i];
+      const blob = await html2pdf().set(optS21(nomeArqS21(p, as))).from(buildS21(p, as, false)).outputPdf("blob");
+      zip.file(nomeArqS21(p, as), blob);
+      msg.textContent = `Gerando fichas: ${i + 1}/${lista.length}`;
+    }
+    msg.textContent = "Compactando…";
+    const conteudo = await zip.generateAsync({ type: "blob" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(conteudo);
+    a.download = `Fichas_S-21_AS${as}.zip`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(`${lista.length} fichas exportadas em .zip.`);
+  } catch (e) { console.error(e); toast("Falha ao gerar o lote.", "erro"); }
+  finally { t.remove(); }
+}
+
+/** Impressão nativa via @media print */
+function imprimirS21() {
+  const p = pubById(S.ui.s21Pub), as = S.ui.s21Ano || anoServico(S.ui.mesRef);
+  $("#print-area").innerHTML = buildS21(p, as, false);
+  window.print();
+}
+
+
+/* Cards dos pioneiros: todos (A4 paisagem, 4 por linha) ou um só (do tamanho do card) */
+async function exportarCardsPDF() {
+  if (!libsOk()) return;
+  const el = $("#export-cards"), grid = $("#cards-pion");
+  if (!el || !grid) return;
+  const as = S.ui.pionAno || anoServico(S.ui.mesRef);
+  const t = toast("Gerando PDF dos cards…", "info", 0);
+  const antes = { w: el.style.width, cols: grid.style.gridTemplateColumns };
+  el.classList.add("pdf-export"); el.style.width = "1100px"; el.style.padding = "8px"; grid.style.gridTemplateColumns = "repeat(4, minmax(0, 1fr))";
+  try {
+    await html2pdf().set({
+      margin: [8, 8, 8, 8], filename: `Pioneiros_Regulares_AS${as}.pdf`,
+      image: { type: "jpeg", quality: 0.98 },
+      html2canvas: { scale: 2, backgroundColor: "#F8FAFC", useCORS: true, scrollY: 0, windowWidth: 1200 },
+      jsPDF: { unit: "mm", format: "a4", orientation: "landscape" },
+      pagebreak: { mode: ["css", "legacy"], avoid: ".pion-card" }
+    }).from(el).save();
+    toast("PDF gerado.");
+  } catch (e) { console.error(e); toast("Não foi possível gerar o PDF.", "erro"); }
+  finally { el.classList.remove("pdf-export"); el.style.width = antes.w; el.style.padding = ""; grid.style.gridTemplateColumns = antes.cols; t.remove(); }
+}
+
+async function exportarCard(id) {
+  if (!libsOk()) return;
+  const el = document.querySelector(`.pion-card[data-id="${id}"]`), p = pubById(id);
+  if (!el || !p) return;
+  const as = S.ui.pionAno || anoServico(S.ui.mesRef);
+  el.classList.add("pdf-export");
+  const antes = el.style.width; el.style.width = "300px";
+  const w = el.offsetWidth, h = el.offsetHeight;
+  try {
+    await html2pdf().set({
+      margin: 14, filename: `Card_${arquivoSeguro(p.nome)}_AS${as}.pdf`,
+      image: { type: "jpeg", quality: 0.98 },
+      html2canvas: { scale: 3, backgroundColor: "#F8FAFC", useCORS: true, scrollY: 0 },
+      jsPDF: { unit: "px", format: [w + 28, h + 28], orientation: "portrait", hotfixes: ["px_scaling"] }
+    }).from(el).save();
+  } catch (e) { console.error(e); toast("Não foi possível gerar o PDF.", "erro"); }
+  finally { el.classList.remove("pdf-export"); el.style.width = antes; }
+}
+
+/* Relatório do mês (somente leitura) — mesma estrutura do relatório do sistema anterior */
+function htmlRelatorioMes(mes) {
+  const pessoas = ordenados().filter(p => !transf(p) && (ativo(p, mes) || rel(p.id, mes)));
+  const linhas = pessoas.map(p => ({ p, r: rel(p.id, mes), pr: prNoMes(p, mes) }));
+  const pubs = linhas.filter(x => !x.pr), prs = linhas.filter(x => x.pr);
+  const auxs = pubs.filter(x => x.r && bool(x.r.auxiliar));
+  const irr = linhas.filter(x => x.r && !bool(x.r.participou));
+  const soma = (l, f) => l.reduce((s, x) => s + (x.r ? f(x.r) : 0), 0);
+  const ativosN = membros().filter(p => ativo(p, mes)).length;
+  const kp = (v, t) => `<div class="rm-k"><b>${v}</b><span>${t}</span></div>`;
+  const kpis = (cols, itens) => `<div class="rm-kpis" style="grid-template-columns:repeat(${cols},1fr)">${itens.join("")}</div>`;
+  const st = r => !r ? `<span class="rm-st rm-pend">Pendente</span>` : !bool(r.participou) ? `<span class="rm-st rm-nao">Não</span>` : bool(r.auxiliar) ? `<span class="rm-st rm-aux">Pion. Aux.</span>` : `<span class="rm-st rm-sim">Sim</span>`;
+  const tabela = (titulo, cab, corpo) => `<table class="rm-t"><caption>${esc(titulo)}</caption><thead><tr>${cab.map((c, i) => `<th class="${!i ? "" : c === "Status" ? "s" : "n"}">${c}</th>`).join("")}</tr></thead><tbody>${corpo || `<tr><td colspan="${cab.length}" style="color:#94a3b8">Nenhum</td></tr>`}</tbody></table>`;
+  const grupos = [...new Set(pubs.map(x => x.p.grupo || "Sem grupo"))].sort((a, b) => a === "Sem grupo" ? 1 : b === "Sem grupo" ? -1 : a.localeCompare(b, "pt-BR"));
+  const tabs = grupos.map(g => tabela(g, ["Nome", "Status", "EB"], pubs.filter(x => (x.p.grupo || "Sem grupo") === g)
+    .map(x => `<tr><td>${esc(x.p.nome)}</td><td class="s">${st(x.r)}</td><td class="n">${x.r && num(x.r.estudos) || ""}</td></tr>`).join("")));
+  tabs.push(tabela("Pioneiros regulares", ["Nome", "Horas", "Créd.", "EB"], prs.map(x => `<tr><td>${esc(x.p.nome)}</td>${x.r
+    ? `<td class="n" ${x.r.participou ? "" : 'style="color:#be123c;font-weight:700"'}>${num(x.r.horas)}</td><td class="n">${num(x.r.credito) || ""}</td><td class="n">${num(x.r.estudos) || ""}</td>`
+    : `<td class="n" colspan="3"><span class="rm-st rm-pend">Pendente</span></td>`}</tr>`).join("")));
+  tabs.push(tabela("Pioneiros auxiliares", ["Nome", "Horas", "EB"], auxs.map(x => `<tr><td>${esc(x.p.nome)}</td><td class="n">${num(x.r.horas)}</td><td class="n">${num(x.r.estudos) || ""}</td></tr>`).join("")));
+  tabs.push(tabela("Irregulares (não participaram)", ["Nome", "Tipo"], irr.map(x => `<tr><td>${esc(x.p.nome)}</td><td class="n" style="width:110px">${x.pr ? "Pion. regular" : "Publicador"}</td></tr>`).join("")));
+  const pares = [];
+  for (let i = 0; i < tabs.length; i += 2) pares.push(`<div class="rm-par">${tabs[i]}${tabs[i + 1] || "<div></div>"}</div>`);
+  const agora = new Date();
+  return `<div class="rm">
+    <div class="rm-top"><div><h1>Relatório de Serviço de Campo</h1><p>${esc(CONGREGACAO)}</p></div><div style="text-align:right"><h1 style="font-size:15px">${nomeMes(mes)}</h1><p>${mesFechado(mes) ? "Mês fechado" : "Mês aberto — dados parciais"}</p></div></div>
+    <h2>Publicadores</h2>${kpis(4, [kp(ativosN, "Ativos"), kp(pubs.filter(x => x.r && bool(x.r.participou) && !bool(x.r.auxiliar)).length, "Relatórios (Sim)"), kp(soma(pubs, r => num(r.estudos)), "Estudos bíblicos"), kp(irr.length, "Irregulares")])}
+    <h2>Pioneiros regulares</h2>${kpis(3, [kp(prs.filter(x => x.r && bool(x.r.participou)).length, "Relatórios"), kp(soma(prs, r => num(r.horas) + num(r.credito)), "Horas (com créditos)"), kp(soma(prs, r => num(r.estudos)), "Estudos bíblicos")])}
+    <h2>Pioneiros auxiliares</h2>${kpis(3, [kp(auxs.length, "Relatórios"), kp(soma(auxs, r => num(r.horas)), "Horas"), kp(soma(auxs, r => num(r.estudos)), "Estudos bíblicos")])}
+    <h2>Assistência</h2>${kpis(2, [kp(mediaAss(mes, "meio") || "—", "Média meio de semana"), kp(mediaAss(mes, "fim") || "—", "Média fim de semana")])}
+    ${pares.join("")}
+    <div class="rm-rod">Gerado em ${agora.toLocaleDateString("pt-BR")} às ${agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${USUARIO ? ` por ${esc(USUARIO.nome)}` : ""}</div>
+  </div>`;
+}
+
+async function exportarMesPDF() {
+  if (!libsOk()) return;
+  const mes = S.ui.mesRef;
+  const t = toast("Gerando relatório do mês…", "info", 0);
+  try {
+    await html2pdf().set({
+      margin: [10, 10, 10, 10], filename: `Relatorio_Servico_de_Campo_${mes}.pdf`,
+      image: { type: "jpeg", quality: 0.98 },
+      html2canvas: { scale: 2, backgroundColor: "#ffffff", useCORS: true },
+      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+      pagebreak: { mode: ["css", "legacy"], avoid: [".rm-par", ".rm-kpis", "h2"] }
+    }).from(htmlRelatorioMes(mes)).save();
+    toast("Relatório do mês gerado.");
+  } catch (e) { console.error(e); toast("Não foi possível gerar o PDF.", "erro"); }
+  finally { t.remove(); }
+}
+
+/**
+ * Exportação WYSIWYG da tabela de atividades dos pioneiros.
+ * html2pdf clona o próprio elemento da tela (com as classes Tailwind),
+ * então cores, fontes e espaçamentos saem idênticos. A classe .pdf-export
+ * remove a rolagem horizontal para a tabela caber inteira no A4 paisagem.
+ */
+async function exportarPioneirosPDF(as) {
+  if (!libsOk()) return;
+  const el = $("#export-pioneiros"), btn = $("#btn-exp-pion");
+  btn.disabled = true;
+  const t = toast("Gerando PDF das atividades…", "info", 0);
+  el.classList.add("pdf-export");
+  try {
+    await html2pdf().set({
+      margin: [8, 8, 8, 8],
+      filename: `Atividade_Pioneiros_AS${as}.pdf`,
+      image: { type: "jpeg", quality: 0.98 },
+      html2canvas: { scale: 2, backgroundColor: "#ffffff", useCORS: true, scrollY: 0 },
+      jsPDF: { unit: "mm", format: "a4", orientation: "landscape" },
+      pagebreak: { mode: ["css", "legacy"], avoid: "tr" }
+    }).from(el).save();
+    toast("PDF das atividades gerado.");
+  } catch (e) { console.error(e); toast("Não foi possível gerar o PDF.", "erro"); }
+  finally { el.classList.remove("pdf-export"); btn.disabled = false; t.remove(); }
+}
+
+/* =====================================================================
+   8. NAVEGAÇÃO E INICIALIZAÇÃO
+   ===================================================================== */
+const TABS = [
+  { id: "dashboard", label: "Início", titulo: "Painel do mês", icon: "layout-dashboard", view: viewDashboard, perfis: ["admin"] },
+  { id: "lancar", label: "Lançar", titulo: "Lançamentos do mês", icon: "file-pen-line", view: viewLancar, perfis: ["admin", "lancador"] },
+  { id: "publicadores", label: "Publicad.", titulo: "Publicadores", icon: "users", view: viewPublicadores, perfis: ["admin"] },
+  { id: "pioneiros", label: "Pioneiros", titulo: "Atividade dos Pioneiros", icon: "flame", view: viewPioneiros, perfis: ["admin"] },
+  { id: "s21", label: "S-21", titulo: "Ficha S-21", icon: "file-text", view: viewS21, perfis: ["admin"] },
+  { id: "cadastro", label: "Cadastro", titulo: "Cadastro & Emergência", icon: "contact", view: viewCadastro, perfis: ["admin"] },
+  { id: "emergencia", label: "Emergência", titulo: "Contatos de emergência", icon: "siren", view: viewEmergencia, perfis: ["admin"] },
+  { id: "estatisticas", label: "Estatíst.", titulo: "Estatísticas & Comparativos", icon: "trending-up", view: viewEstatisticas, perfis: ["admin"] },
+  { id: "usuarios", label: "Usuários", titulo: "Usuários e acessos", icon: "shield-check", view: viewUsuarios, perfis: ["admin"] }
+];
+const tabsDoPerfil = () => TABS.filter(t => t.perfis.includes(USUARIO ? USUARIO.perfil : "admin"));
+
+function renderNav() {
+  const t = S.ui.tab, tabs = tabsDoPerfil();
+  $("#side-nav").innerHTML = tabs.map(x => `
+    <button onclick="navegar('${x.id}')" class="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition
+      ${x.id === t ? "bg-indigo-50 text-indigo-700" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}">
+      <i data-lucide="${x.icon}" class="w-[18px] h-[18px] ${x.id === t ? "text-indigo-600" : "text-slate-400"}"></i>${x.titulo.split(" &")[0].replace("Atividade dos ", "")}
+    </button>`).join("");
+  // Celular: até 4 abas na barra + "Mais" (demais abas, senha e sair)
+  const fixas = tabs.slice(0, 4), resto = tabs.slice(4);
+  const ativoNoMais = resto.some(x => x.id === t);
+  const botao = (x, ativo, onclick) => `
+    <button onclick="${onclick}" class="relative flex flex-col items-center justify-center gap-1 py-2.5 text-[10px] font-semibold transition ${ativo ? "text-indigo-600" : "text-slate-400"}">
+      ${ativo ? '<span class="absolute top-0 h-0.5 w-8 rounded-full bg-indigo-600"></span>' : ""}
+      <i data-lucide="${x.icon}" class="w-5 h-5"></i><span>${x.label}</span>
+    </button>`;
+  $("#bottom-nav").style.gridTemplateColumns = `repeat(${fixas.length + 1}, minmax(0, 1fr))`;
+  $("#bottom-nav").innerHTML = fixas.map(x => botao(x, x.id === t, `navegar('${x.id}')`)).join("")
+    + botao({ icon: resto.length ? "menu" : "user-round", label: resto.length ? "Mais" : "Conta" }, ativoNoMais, "abrirMais()");
+  // Usuário logado (barra lateral)
+  $("#side-user").innerHTML = USUARIO ? `
+    <div class="flex items-center gap-3">${avatar(USUARIO.nome)}<div class="min-w-0"><p class="text-sm font-semibold text-slate-900 truncate">${esc(USUARIO.nome)}</p><p class="text-[11px] text-slate-500">${ehAdmin() ? "Administrador" : "Lançador"}</p></div></div>
+    <div class="mt-2 flex gap-1">
+      <button class="flex-1 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100" onclick="modalMinhaSenha()"><i data-lucide="key-round" class="w-3.5 h-3.5"></i>Minha senha</button>
+      <button class="flex-1 inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100" onclick="sair()"><i data-lucide="log-out" class="w-3.5 h-3.5"></i>Sair</button>
+    </div>` : "";
+}
+
+/* Folha "Mais" no celular */
+function abrirMais() {
+  const resto = tabsDoPerfil().slice(4);
+  const root = $("#modal-root");
+  const item = (icon, label, onclick, ativo = false) => `<button class="w-full flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium ${ativo ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-50"}" onclick="closeModal(); ${onclick}"><i data-lucide="${icon}" class="w-5 h-5 ${ativo ? "text-indigo-600" : "text-slate-400"}"></i>${label}</button>`;
+  root.innerHTML = `
+  <div class="fixed inset-0 z-40 flex items-end justify-center">
+    <div class="absolute inset-0 bg-slate-900/40" onclick="closeModal()"></div>
+    <div class="relative w-full bg-white rounded-t-2xl shadow-2xl p-3 modal-in" style="padding-bottom:max(.75rem,env(safe-area-inset-bottom))">
+      ${USUARIO ? `<div class="flex items-center gap-3 px-3 py-2 mb-1">${avatar(USUARIO.nome)}<div><p class="text-sm font-semibold">${esc(USUARIO.nome)}</p><p class="text-[11px] text-slate-500">${ehAdmin() ? "Administrador" : "Lançador"}</p></div></div>` : ""}
+      ${resto.map(x => item(x.icon, x.titulo.split(" &")[0].replace("Atividade dos ", ""), `navegar('${x.id}')`, x.id === S.ui.tab)).join("")}
+      <div class="my-2 border-t border-slate-100"></div>
+      ${item("key-round", "Minha senha", "modalMinhaSenha()")}
+      ${item("log-out", "Sair", "sair()")}
+    </div>
+  </div>`;
+  icons();
+}
+
+function render() {
+  const tab = TABS.find(x => x.id === S.ui.tab) || TABS[0];
+  $("#hdr-title").textContent = tab.titulo;
+  $("#hdr-sub").textContent = `${CONGREGACAO} · ${nomeMes(S.ui.mesRef)}${SOMENTE_LEITURA ? " · somente leitura" : ""}`;
+  renderNav();
+  tab.view();
+  icons();
+}
+
+function navegar(id) {
+  const tabs = tabsDoPerfil();
+  S.ui.tab = tabs.some(x => x.id === id) ? id : tabs[0].id;
+  if (location.hash !== "#" + S.ui.tab) history.replaceState(null, "", "#" + S.ui.tab);
+  render();
+  window.scrollTo({ top: 0 });
+}
+const irS21 = id => { S.ui.s21Pub = id; navegar("s21"); };
+const irCadastro = id => { S.ui.cadastroId = id; navegar("cadastro"); };
+
+function montarSeletorMes() {
+  const meses = S.relatorios.map(r => r.mes).concat(mesAtual()).sort();
+  const lista = rangeMeses(meses[0], mesAtual()).reverse();
+  const sel = $("#sel-mes");
+  const visiveis = ehAdmin() ? lista : lista.filter(m => !mesFechado(m));   // lançador: só meses abertos
+  if (!visiveis.includes(S.ui.mesRef) && visiveis.length) S.ui.mesRef = visiveis.includes(addMes(mesAtual(), -1)) ? addMes(mesAtual(), -1) : visiveis[visiveis.length - 1];
+  sel.innerHTML = visiveis.map(m => `<option value="${m}" ${m === S.ui.mesRef ? "selected" : ""}>${nomeMes(m)}${mesFechado(m) ? "" : " •"}</option>`).join("");
+  sel.onchange = e => { S.ui.mesRef = e.target.value; S.ui.pionAno = null; S.ui.s21Ano = null; S.ui.cmp = null; render(); };
+}
+
+async function init() {
+  $("#side-cong").textContent = CONGREGACAO;
+  if (MODO_DEMO) $("#btn-reset").classList.remove("hidden");
+  $("#view").innerHTML = `<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">${Array(4).fill('<div class="card h-28 animate-pulse bg-slate-100"></div>').join("")}</div>`;
+  try { await conectar(); setSync("ok"); }
+  catch (e) {
+    console.error(e); setSync("erro");
+    $("#view").innerHTML = `
+      <div class="card p-8 text-center max-w-lg mx-auto fade-in">
+        <div class="w-12 h-12 mx-auto rounded-xl bg-rose-50 text-rose-600 grid place-items-center"><i data-lucide="cloud-off" class="w-6 h-6"></i></div>
+        <h2 class="mt-4 font-semibold text-slate-900">Não foi possível ler a planilha</h2>
+        <p class="mt-1 text-sm text-slate-500">${esc(e.message)}</p>
+        <div class="mt-5 flex flex-col sm:flex-row justify-center gap-2">
+          <button class="btn-pri" onclick="location.reload()"><i data-lucide="refresh-cw" class="w-4 h-4"></i>Tentar novamente</button>
+          <button class="btn-sec" onclick="sair()"><i data-lucide="log-out" class="w-4 h-4"></i>Sair e entrar de novo</button>
+        </div>
+      </div>`;
+    icons(); return;
+  }
+  // Mês de referência padrão: o mês anterior (relatórios entregues no início de cada mês)
+  S.ui.mesRef = addMes(mesAtual(), -1);
+  montarSeletorMes();
+  navegar(location.hash.slice(1) || "dashboard");
+}
+window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && h !== S.ui.tab) navegar(h); });
+document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
