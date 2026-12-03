@@ -70,6 +70,9 @@
   .s21 .box-btn { cursor: pointer; width: 16px; height: 16px; flex-basis: 16px; border-radius: 2px; }
   .s21 .box-btn:hover:not(:disabled) { background: #EEF2FF; border-color: #4F46E5; }
   .s21 .box-btn:disabled { cursor: not-allowed; opacity: .55; }
+  .s21 .box { vertical-align: middle; }
+  .s21 .box .v { display: block; width: 4px; height: 8px; border: solid #000; border-width: 0 2px 2px 0; transform: rotate(45deg); margin-top: -2px; }
+  .s21 .box-btn .v { width: 5px; height: 9px; }
   table.s21t { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; table-layout: fixed; }
   .s21t th, .s21t td { border: 1px solid #000; padding: 3px 5px; height: 25px; vertical-align: middle; }
   .s21t th { font-weight: 700; text-align: center; font-size: 10.5px; line-height: 1.2; height: auto; padding: 5px 4px; }
@@ -345,7 +348,9 @@ const num = v => Number(v) || 0;
 const fmtN = (n, d = 0) => Number(n).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
 const arquivoSeguro = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w]+/g, "_").replace(/^_|_$/g, "");
 const icons = () => window.lucide && lucide.createIcons();
-const CHECK = '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#000" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+/* Marcação das caixas da S-21 feita só com CSS (bordas giradas): sai igual na tela, na impressão e no PDF.
+   Um desenho SVG aqui não aparecia nas linhas da tabela quando o PDF era gerado. */
+const CHECK = '<span class="v"></span>';
 
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
